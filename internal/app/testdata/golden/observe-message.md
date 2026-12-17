@@ -1,0 +1,2 @@
+New stage of subtask PROJ-8/a: Observation. Result of stage Self-review: PR merged by hand
+Work by the skill `tq` (section `references/observe.md`). When you finish, run tq report. The full stage brief: <tmp>/runs/3.md

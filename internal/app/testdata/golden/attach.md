@@ -1,0 +1,1 @@
+tq now tracks this session as stage Dev of subtask PROJ-12/a: continue the current work following the skill `tq` (section `references/dev.md`). When the stage is done, run tq report. The stage brief, if needed: <tmp>/runs/2.md

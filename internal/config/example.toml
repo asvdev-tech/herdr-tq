@@ -1,0 +1,110 @@
+# tq config. Created by `tq init`; edit it to suit you — tq reads it on every run.
+
+# How long without movement before a task counts as forgotten.
+stale_after = "5d"
+
+default_profile = "personal"
+default_route = "feature"
+# What to check after a release unless the subtask picks another (a key from [checks]).
+default_check = "service"
+
+# The watcher asks GitHub once a day whether a new tq release is out; the board then offers to update.
+# check_updates = false
+
+# Language agents write answers, PR descriptions and board reports in; any language works.
+agent_language = "English"
+
+# Language of tq itself (messages, board, agent briefs): "en" or "ru".
+# language = "en"
+
+# IDE where `tq open` and the board open subtask worktrees and files: openidea, idea, goland, zed, code
+# or your own from [editors]. On macOS tq finds the app itself — no need to put its command in PATH;
+# on Linux it runs the IDE's command from PATH (openidea, idea, goland, zed, code).
+# editor = "zed"
+
+# Where to create subtask worktrees. By default where Herdr app keeps them, so sidebar workspaces
+# line up under their repository.
+# worktrees_dir = "~/.herdr/worktrees"
+
+# Task folders (<tasks_dir>/<key>): the task session starts there, agents put artifacts there.
+# tasks_dir = "~/.herdr/tq"
+
+# Agents by name: profiles and stages refer to them. A whole command works too: agent = ["claude"].
+[agents]
+claude = ["claude"]
+codex = ["codex"]
+
+# Fact sources for the watcher: with them it moves handler = "watch" stages itself (docs/adapters.md).
+# [adapters]
+# prs = {name = "gitlab", host = "gitlab.com"}      # MRs via glab; GitHub — "github" via gh
+# releases = {name = "github-deployments", environment = "production"}
+# releases = ["tq-mydeploy", "releases"]
+
+# Your own rules go into addon skills (any installed ones), not edits to the tq skill: an update wipes those.
+# The agent follows the skill and its addons; where they disagree, the addons win.
+# [skill_addons]
+# "tq/dev" = ["my-dev-rules"]
+
+[profiles.personal]
+agent = "claude"
+# Task tracker (needs a tracker adapter in [adapters]): the ticket link on the board, {key} is the ticket key,
+# and transitions when you start and close a task (names from the tracker workflow).
+# ticket_url = "https://tracker.example.com/browse/{key}"
+# ticket_on_start = "In Progress"
+# ticket_on_close = "Done"
+
+# Stage handlers: human, agent (with skill), watch (with until; needs an adapter), terminal. The other fields
+# (continue, on_changes, requires, optional, push) — the tq skill, references/setup.md.
+[routes]
+feature = [
+  {stage = "Todo",        handler = "human"},
+  {stage = "Research",    handler = "agent", skill = "tq/research", optional = true},
+  {stage = "Dev",         handler = "agent", skill = "tq/dev", continue = "Research"},
+  {stage = "Self-review", handler = "agent", skill = "tq/review", on_changes = "Dev", max_rounds = 2},
+  {stage = "Test",        handler = "agent", skill = "tq/test", continue = "Dev"},
+  {stage = "Open PR",     handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",      handler = "human", title = "PR on review"},
+  {stage = "Release",     handler = "human", title = "Awaiting release"},
+  {stage = "Observation", handler = "agent", skill = "tq/observe", requires = "check", continue = "Dev"},
+  {stage = "Done",        handler = "terminal"},
+]
+quick = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Dev",     handler = "agent", skill = "tq/dev"},
+  {stage = "Open PR", handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",  handler = "human", title = "PR on review"},
+  {stage = "Done",    handler = "terminal"},
+]
+# No PR: after Test the agent merges the branch into the default branch and pushes. With a releases
+# adapter Release becomes a watcher stage: {stage = "Release", handler = "watch", until = "release_started"}.
+direct = [
+  {stage = "Todo",        handler = "human"},
+  {stage = "Dev",         handler = "agent", skill = "tq/dev"},
+  {stage = "Self-review", handler = "agent", skill = "tq/review", on_changes = "Dev", max_rounds = 2},
+  {stage = "Test",        handler = "agent", skill = "tq/test", continue = "Dev"},
+  {stage = "Push",        handler = "agent", skill = "tq/push", continue = "Dev", push = true},
+  {stage = "Release",     handler = "human", title = "Awaiting release"},
+  {stage = "Observation", handler = "agent", skill = "tq/observe", requires = "check", continue = "Dev"},
+  {stage = "Done",        handler = "terminal"},
+]
+# Analysis without code: the agent investigates and writes a summary, I accept it.
+research = [
+  {stage = "Todo",     handler = "human"},
+  {stage = "Research", handler = "agent", skill = "tq/research"},
+  {stage = "Accept",   handler = "human", title = "Ready for me"},
+  {stage = "Done",     handler = "terminal"},
+]
+
+# What to check after a release. by = "agent" — an agent checks; by = "me" — no agent, I check myself.
+[checks.service]
+title = "Service: logs and metrics without anomalies"
+by = "agent"
+text = """
+Service metrics (errors, latency, load) and logs show no anomalies compared to before the rollout;
+no new errors in the logs. Watch for an hour after the rollout.
+"""
+
+[checks.manual]
+title = "I will check myself"
+by = "me"
+text = "See for myself that everything works after the release."

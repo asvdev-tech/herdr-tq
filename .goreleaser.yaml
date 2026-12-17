@@ -1,0 +1,19 @@
+version: 2
+project_name: tq
+builds:
+  - main: ./cmd/tq
+    binary: tq
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [arm64, amd64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X go.asvdev.tech/herdr-tq/internal/cli.version={{ .Tag }}"]
+archives:
+  # No version in the name: install.sh downloads releases/latest/download/<name> directly.
+  - formats: [tar.gz]
+    name_template: "tq_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, NOTICE]
+checksum:
+  name_template: checksums.txt
+changelog:
+  use: github

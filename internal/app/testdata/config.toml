@@ -1,0 +1,153 @@
+# tq config. Created by `tq init`; adjust it to your needs — tq reads it on every run.
+
+# How long without movement before a task counts as forgotten.
+stale_after = "5d"
+
+default_profile = "work"
+default_route = "feature-service"
+# What to check after the release unless the subtask chooses otherwise (a key from [checks]).
+default_check = "service"
+
+# The language agents use for answers, PR descriptions and reports to the board.
+agent_language = "English"
+
+# The IDE where `tq open` and the board open subtask worktrees and files: openidea, idea, goland, zed, code
+# or your own from [editors]. tq finds the application itself — no need to put its command on PATH.
+# editor = "zed"
+
+# Where to create subtask worktrees. By default the same place as Herdr app, so sidebar workspaces
+# group under their repository.
+# worktrees_dir = "~/.herdr/worktrees"
+
+# Task folders (<tasks_dir>/<key>): the task session starts there, agents put artifacts there.
+# tasks_dir = "~/.herdr/tq"
+
+# Watcher: a pass every `every`, releases are checked on each pass; PRs and comments every prs_every
+# (sources may have rate limits).
+[watch]
+every = "1m"
+prs_every = "5m"
+# A PR is merged but the release has not started — remind to start it after this long; "0s" disables it.
+release_timeout = "4h"
+# Limit of one pass, so a hung adapter or git does not block the following passes.
+pass_timeout = "10m"
+
+# Agents by name: profiles and stages refer to them. A whole command works too: agent = ["claude"].
+[agents]
+claude = ["corp", "ai", "claude", "--no-proxy"]
+codex = ["corp", "ai", "codex", "--no-proxy", "--", "--no-daemon"]
+
+# Your own IDE: commands for a directory and a file; {dir} is the worktree, {file} the file, {line} the line.
+# [editors.vim]
+# dir = ["mvim", "{dir}"]
+# file = ["mvim", "+{line}", "{file}"]
+
+[profiles.work]
+agent = "claude"
+# Claude agent sessions show in the Claude phone app — you can step away and see who is waiting.
+remote_control = true
+# Transition the ticket when I start and close the task (transition names from the workflow).
+ticket_on_start = "In Progress"
+ticket_on_close = "Done"
+ticket_resolution = "Done"
+ticket_url = "https://jira.example.com/browse/{key}"
+# Directories with clones the task session sees (it starts in the task folder). tq marks them trusted
+# for Claude, so it does not ask on every run. Subtask clones are opened anyway.
+# session_dirs = ["~/GoProjects"]
+
+# Team skills instead of the tq skill sections: per stage by its name, on_comments and on_ci for wake-ups on review
+# comments and failed CI (the route still decides whom to wake). tq adds how to report to the board itself.
+# [profiles.work.skills]
+# Dev = "team-dev"
+# on_ci = "team-ci"
+
+# Another agent for particular stages. A stage with continue must use the same agent as the stage whose
+# session it continues, otherwise tq refuses to load the config.
+# [profiles.work.agents]
+# Self-review = "codex"
+
+[profiles.personal]
+agent = "claude"
+
+# handler: human is you, agent an agent with a skill, watch the watcher on the until fact, terminal the end.
+# requires = "check" needs a "what to check" assignment; start_after starts the agent after an event.
+
+# continue resumes the session of the given stage's agent; on_changes is where a "changes" outcome returns;
+# wake is whose session to wake on PR review comments (on_comments: with which skill) and failed CI (on_ci).
+[routes]
+# Service: after the merge wait for the release; after the rollout the dev agent checks metrics and logs.
+feature-service = [
+  {stage = "Todo",        handler = "human"},
+  {stage = "Research",    handler = "agent", skill = "tq/research", optional = true},
+  {stage = "Dev",         handler = "agent", skill = "tq/dev", continue = "Research"},
+  {stage = "Self-review", handler = "agent", skill = "tq/review", on_changes = "Dev", max_rounds = 2},
+  {stage = "Test",        handler = "agent", skill = "tq/test", continue = "Dev"},
+  {stage = "Open PR",     handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",      handler = "watch", until = "prs_merged", on_comments = "tq/pr", on_ci = "tq/ci", wake = "Dev"},
+  {stage = "Merged",      handler = "watch", until = "release_started", title = "Awaiting release"},
+  {stage = "Observation", handler = "agent", skill = "tq/observe", requires = "check",
+   start_after = "release_deployed", continue = "Dev"},
+  {stage = "Done",        handler = "terminal"},
+]
+# Chart service: its image is bumped in the chart by a PR from the default branch build; merging it is the rollout.
+feature-chart = [
+  {stage = "Todo",        handler = "human"},
+  {stage = "Research",    handler = "agent", skill = "tq/research", optional = true},
+  {stage = "Dev",         handler = "agent", skill = "tq/dev", continue = "Research"},
+  {stage = "Self-review", handler = "agent", skill = "tq/review", on_changes = "Dev", max_rounds = 2},
+  {stage = "Test",        handler = "agent", skill = "tq/test", continue = "Dev"},
+  {stage = "Open PR",     handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",      handler = "watch", until = "prs_merged", on_comments = "tq/pr", on_ci = "tq/ci", wake = "Dev"},
+  {stage = "Merged",      handler = "watch", until = "chart_updated", title = "Awaiting deploy"},
+  {stage = "Observation", handler = "agent", skill = "tq/observe", requires = "check",
+   start_after = "release_deployed", continue = "Dev"},
+  {stage = "Done",        handler = "terminal"},
+]
+quick = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Dev",     handler = "agent", skill = "tq/dev"},
+  {stage = "Open PR", handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",  handler = "watch", until = "prs_merged", on_comments = "tq/pr", on_ci = "tq/ci", wake = "Dev"},
+  {stage = "Done",    handler = "terminal"},
+]
+# Images: after the merge wait until the PR's images appear in the registry.
+image = [
+  {stage = "Todo",        handler = "human"},
+  {stage = "Dev",         handler = "agent", skill = "tq/dev"},
+  {stage = "Self-review", handler = "agent", skill = "tq/review", on_changes = "Dev", max_rounds = 2},
+  {stage = "Test",        handler = "agent", skill = "tq/test", continue = "Dev"},
+  {stage = "Open PR",     handler = "agent", skill = "tq/open-pr", continue = "Dev"},
+  {stage = "Review",      handler = "watch", until = "prs_merged", on_comments = "tq/pr", on_ci = "tq/ci", wake = "Dev"},
+  {stage = "Published",   handler = "watch", until = "image_published", title = "Awaiting image"},
+  {stage = "Done",        handler = "terminal"},
+]
+# Push straight to the default branch without a PR, then wait for the release.
+direct = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Dev",     handler = "agent", skill = "tq/dev"},
+  {stage = "Push",    handler = "agent", skill = "tq/push", continue = "Dev", push = true},
+  {stage = "Release", handler = "watch", until = "release_started"},
+  {stage = "Done",    handler = "terminal"},
+]
+research = [
+  {stage = "Todo",     handler = "human"},
+  {stage = "Research", handler = "agent", skill = "tq/research"},
+  {stage = "Accept",   handler = "human", title = "Ready for me"},
+  {stage = "Done",     handler = "terminal"},
+]
+
+# What to check after the release. by = "agent": an agent checks after the rollout;
+# by = "me": no agent, the watcher opens a "check it yourself" request to me.
+[checks.service]
+title = "Service: logs and metrics without anomalies"
+by = "agent"
+text = """
+Service metrics (error rate, p95 latency, RPS) and its logs show no anomalies
+compared to 3 hours before the rollout; no new errors in the logs. Watch for an hour after the rollout:
+the first 15 minutes every 2–3 minutes, then every 20 minutes.
+"""
+
+[checks.manual]
+title = "I'll check myself"
+by = "me"
+text = "Check yourself that everything works after the release."

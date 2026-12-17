@@ -1,0 +1,135 @@
+# Adapters: where the watcher gets its facts
+
+tq works without adapters: board, agents, stages. Without them the watcher only tracks agents, and the
+person moves subtasks past the PR stages by hand. An adapter is a source of facts about PRs, CI, releases
+and images, plus the task tracker and failed-build digests. With adapters the watcher moves subtasks and
+wakes agents by itself, without spending tokens.
+
+## Connecting
+
+The `[adapters]` section of the config. A value is a built-in adapter name, a built-in with settings, or
+an external command:
+
+```toml
+[adapters]
+prs      = {name = "gitlab", host = "gitlab.example.com"}  # built-in with settings
+releases = ["tq-mydeploy", "releases", "--env", "prod"]     # external: any program
+```
+
+No key — no source. `tq setup` never adds keys to this section. Facts move a subtask only on a watcher
+stage: `handler = "watch"` with an `until` (`prs_merged`, `release_started`, `image_published`,
+`chart_updated`, `artifact_published`).
+
+Kinds: `prs`, `releases`, `images` (watcher facts), `tracker` (task tracker), `ci_log` (failed-build
+digest for agents).
+
+## Built-in adapters
+
+| Kind | Name | Needs |
+|---|---|---|
+| prs | `gitlab` | `glab` logged in to that GitLab (`glab auth login`); `host`, default gitlab.com |
+| prs | `github` | `gh` logged in (`gh auth login`); `host`, default github.com |
+| releases | `github-deployments` | `gh`; `environment` of Deployments, default production |
+
+`gitlab` and `github` find a subtask's MRs/PRs by link (`tq link pr`) and by the subtask branch in the
+repository of its clone, when origin is on that server. They report state, CI and failed jobs,
+unresolved threads and the landed commit. `github-deployments` counts a deployment to the environment
+(Actions with `environment:`) as the release when its commit contains the landed commit of the PR or the
+commit pushed by a `push` stage.
+
+tq stores no tokens: built-ins rely on their CLI's login, external adapters handle auth themselves.
+
+## External adapter
+
+tq runs the command once per task per pass: the task as JSON on stdin, a JSON array of facts of the
+configured kind on stdout. Exit codes:
+
+- `0` — the answer on stdout;
+- `3` — partial answer: facts on stdout are valid, stderr says what failed (one of several sources
+  errored). tq applies the facts and shows the error;
+- `4` — login needed: tq does not call this adapter for the other tasks of the pass;
+- anything else — error; stderr goes to the watcher log and to the board.
+
+Task on stdin:
+
+```json
+{
+  "key": "PROJ-1",
+  "tickets": ["PROJ-1"],
+  "subs": [
+    {"suffix": "api", "until": "release_started", "release": "release_started", "phase": "waiting",
+     "branch": "PROJ-1-api", "clone": "/Users/me/src/svc",
+     "prs": [{"repo": "team/svc", "number": 12, "url": "https://…", "state": "merged", "head": "…",
+              "merge_commit": "…"}],
+     "commits": [{"repo": "git@gitlab.com:team/svc.git", "sha": "…", "branch": "main"}]}
+  ],
+  "known": {"team/svc#12": "merged"}
+}
+```
+
+- `tickets` — ticket keys of the task;
+- `release` — the `until` of the route's release stage: tells the adapter how the subtask is released;
+- `branch`, `clone` — subtask branch and local clone: find PRs without a link;
+- `merge_commit` — the commit the PR landed with (merge, squash, or the PR head on fast-forward), if a
+  `prs` adapter reported it;
+- `commits` — what a `push = true` stage pushed to the default branch without a PR (`repo` — origin URL).
+
+`prs` answer:
+
+```json
+[{"sub": "api", "repo": "team/svc", "number": 12, "url": "https://…", "state": "open",
+  "head": "abc1234…", "ci": "failed", "open_threads": 2, "merge_commit": "",
+  "failed_builds": [{"name": "test", "url": "https://…"}]}]
+```
+
+`state`: open | merged | declined. `ci`: ok | failed | running | none. `sub` may be empty if the PR is
+not tied to a subtask.
+
+`releases` answer — per subtask whose code has landed (PR or push):
+
+```json
+[{"sub": "api", "started": true, "deployed": true, "version": "v42", "deployed_at": "2026-12-16T12:03:10Z"}]
+```
+
+`images` answer:
+
+```json
+[{"sub": "api", "images": ["team/base:1.2"], "missing": []}]
+```
+
+Two kinds are request/response objects rather than watcher facts:
+
+- `tracker` — any task tracker (Jira, Linear, YouTrack, GitHub or GitLab issues). Ticket keys tq accepts:
+  `PROJ-123`, `#123`, `repo#123`; `ticket_url` in the profile is the link template.
+  `{"op": "issue", "key": "PROJ-1"}` → `{"summary": "…", "description": "…"}`;
+  `{"op": "status", "key": …}` → `{"status": "In Progress"}`;
+  `{"op": "transition", "key": …, "transition": "Done", "resolution": "Fixed"}` → `{"moved": true}`
+  (`false` — the ticket is already in that status).
+- `ci_log`: `{"url": "<build URL>"}` → `{"digest": "…"}` — failed step and log lines before the error.
+
+tq validates every answer against the contract: a fact for an unknown subtask, a state or CI outside the
+lists, `deployed` without `started` — and the answer is rejected with an error.
+
+## Writing one
+
+1. Pick the kinds your system can answer. Releases are the usual gap: "is this commit deployed".
+2. Write a program in any language: read stdin, call your system, print JSON. A Go starting point is
+   `examples/adapter` in the tq repository; the minimal shape is:
+
+   ```sh
+   #!/bin/sh
+   # releases: everything merged is deployed as v1 (replace with a call to your system)
+   jq '[.subs[] | select(any(.prs[]?; .state == "merged") or ((.commits // []) | length > 0))
+        | {sub: .suffix, started: true, deployed: true, version: "v1"}]'
+   ```
+
+3. Settings (environment, region, endpoints) go into the command line in the config, or into the
+   adapter's own config file; secrets — into its own login or environment, never into the tq config.
+4. Put it on PATH, add it to `[adapters]`, check: `tq adapter check releases` (sample task) or
+   `tq adapter check releases <task>` (a real one).
+5. For release facts to matter, the route needs a watcher stage: `{stage = "Release", handler = "watch",
+   until = "release_started"}`.
+
+A company can ship its adapter together with an example config (routes, adapters, skill addons):
+`tq setup --from <example>` creates the config from it, and later `tq setup` adds new settings from the
+same example (the `example` key in the config).

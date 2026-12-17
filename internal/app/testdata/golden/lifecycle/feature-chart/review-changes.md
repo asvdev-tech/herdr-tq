@@ -1,0 +1,2 @@
+New stage of subtask PROJ-7/a: Dev. Result of stage Self-review: no timeout test
+Work by the skill `tq` (section `references/dev.md`). When you finish, run tq report. The full stage brief: <tmp>/runs/3.md

@@ -1,0 +1,41 @@
+{
+  "place": "none",
+  "title": "tq",
+  "palette": [
+    {
+      "title": "tq: task board",
+      "command": "mod.open",
+      "args": {
+        "name": "tq-board"
+      },
+      "words": "tasks board kanban задачи доска"
+    },
+    {
+      "title": "tq: task board in a tab",
+      "command": "tab.new",
+      "args": {
+        "name": "tq",
+        "mod": "tq-board"
+      },
+      "words": "tasks board tab"
+    },
+    {
+      "title": "tq: demo board",
+      "command": "tab.new",
+      "args": {
+        "name": "tq demo",
+        "mod": "tq-board",
+        "props": {
+          "demo": true
+        }
+      },
+      "words": "tasks board demo"
+    }
+  ],
+  "focusable": true,
+  "overlay": {
+    "kind": "dialog",
+    "width": 0.98,
+    "height": 0.96
+  }
+}

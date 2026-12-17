@@ -1,0 +1,72 @@
+# Setting up tq
+
+tq is a CLI and a board. The model and rules live in `tq`; the config is `~/.config/tq/config.toml`;
+the board in Herdr app only displays. Details: `tq help`, comments in the config, `tq init --example`
+(the built-in example with comments).
+
+Talk to the person in their language. Ask one block at a time, propose a default, edit the config only
+after "ok". After every edit run `tq list` — it loads the config and shows an error right away (unknown
+keys are errors too).
+
+## 1. Install
+
+1. `tq help` works? If not, the person installs it:
+   `curl -fsSL https://raw.githubusercontent.com/asvdev-tech/herdr-tq/main/install.sh | sh` — it puts `tq` into
+   `~/.local/bin` and runs `tq setup`. With Go: `go install go.asvdev.tech/herdr-tq/cmd/tq@latest` (the binary
+   lands in `$(go env GOPATH)/bin`, which must be on PATH).
+2. A company example config exists (routes and adapters of their company)? Then
+   `tq setup --from <example>`, otherwise `tq setup`. Show the output. It is idempotent: rerun after any fix.
+3. Fix the lines marked ✗:
+   - **adapter …** — the external adapter command from `[adapters]` is not on PATH: install it.
+   - **Herdr app not found** — the person installs Herdr app and reruns setup.
+   - **watcher** — show the launchctl error; `tq watch status` shows whether it is on.
+   - lines with `!` are warnings: agents' commands missing, IDE not chosen, skills from the config not
+     installed, no adapters — go through them in step 2.
+4. Tell where the board is: Herdr app command palette → "tq: task board" (or cmd-shift-b).
+
+## 2. Tune the config
+
+Read the whole config first.
+
+- **Language** — `agent_language`: the language agents write answers, PR descriptions and reports in.
+- **Agents** (`[agents]`, `[profiles.*] agent`): the command that starts an agent — `claude`, `codex`,
+  or a wrapper. Profiles split work and personal tasks: own agent, default check, ticket transitions,
+  `remote_control` (sessions visible in the Claude phone app).
+- **Routes** (`[routes]`) — how subtasks of each kind go. Show the routes and their comments. Stage fields:
+  - `handler`: `human`, `agent` (+ `skill`: `tq/dev` is a section of the `tq` skill, a plain name is your
+    own skill), `watch` (+ `until`), `terminal` (last);
+  - `until` for watch stages: `prs_merged`, `release_started`, `image_published`, `chart_updated`,
+    `artifact_published` — needs an adapter that reports it;
+  - `push = true` on an agent stage — the agent merges into the default branch itself, no PR; tq
+    records the pushed commit for release lookup (`references/push.md`). For people who work without PRs;
+  - `continue`, `on_changes`, `max_rounds`, `optional`, `requires = "check"`, `start_after`, `wake`,
+    `on_comments`, `on_ci` — see comments in `tq init --example`.
+
+  Ask whether there are subtasks without code worth tracking by stages (approvals, waiting for others):
+  add a route like `{stage = "Waiting", handler = "human", title = "Waiting for others"}`. Do not add
+  stages "just in case": empty columns only clutter.
+- **Post-release checks** (`[checks]`): what the person looks at after a deploy — dashboards, metrics,
+  logs, alerts, how long. One entry per kind of service: `title`, `text` (the observation agent's brief),
+  `by` (`agent` or `me` — the watcher only calls the person). Pick `default_check`.
+- **IDE** (`editor`): where the board and `tq open` open worktrees — `openidea`, `idea`, `goland`, `zed`,
+  `code`, or one of their own in `[editors]`. `tq setup` lists installed ones.
+- **Adapters** (`[adapters]`) — what lets the watcher move subtasks by itself. Ask where the code lives
+  and how it is deployed, then read `references/adapters.md`:
+  - GitLab → `prs = {name = "gitlab", host = "…"}`, needs `glab auth login` (the person runs it);
+  - GitHub → `prs = "github"`; deploys via Actions environments → `releases = "github-deployments"`;
+  - anything else (own deploy system, a tracker, another CI) → an external adapter: write it with the person
+    following `references/adapters.md` → "Writing one", check with `tq adapter check <kind> [<task>]`;
+  - routes need matching watch stages, otherwise facts have nothing to move.
+- **Skill addons** (`[skill_addons]`, per profile `[profiles.*.skill_addons]`): own rules for agents.
+  Never edit the `tq` skill — `tq setup` overwrites it. Write a regular skill and list it as an addon:
+  `"tq/dev" = ["team-dev-rules"]`; any installed skill works, e.g. `"tq/open-pr" = ["deslop"]`. tq names the
+  addons to the agent next to the skill; where they disagree, the addon wins. A different skill for a
+  stage — `[profiles.*.skills]`. Rules of one repository — its `CLAUDE.md`.
+- **Timing**: `stale_after` — silence after which a task is "forgotten"; `[watch] every`, `prs_every`.
+
+Do not rename existing stages that subtasks are on (`tq list` shows them) — the subtasks lose their
+stage. Add a new stage; rename the label with `title`.
+
+## 3. Next
+
+Offer to put the first tasks on the board — `references/plan.md` ("take my tasks from the sprint").
