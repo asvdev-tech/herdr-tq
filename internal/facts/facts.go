@@ -34,6 +34,8 @@ type PRFact struct {
 	FailedBuilds       []Build `json:"failed_builds,omitempty"` // failed CI builds for head
 	Conflict           bool    `json:"conflict,omitempty"`      // conflicts with the target branch
 	Review             string  `json:"review,omitempty"`        // people's verdict on head: approved | changes | ""
+	// CanMerge: the hosting would merge the PR now (approvals, checks, conflicts by its own rules); nil — unknown.
+	CanMerge *bool `json:"can_merge,omitempty"`
 	// MergeCommit is how the PR landed in the default branch (merge or squash); empty — the source does not know.
 	MergeCommit string `json:"merge_commit,omitempty"`
 }

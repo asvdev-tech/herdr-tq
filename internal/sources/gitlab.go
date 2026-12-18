@@ -150,6 +150,13 @@ func (g *GitLab) mr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		return f, nil
 	}
 	f.Conflict = mr.HasConflicts
+	switch mr.MergeStatus {
+	case "mergeable":
+		f.CanMerge = new(true)
+	case "", "checking", "unchecked", "preparing": // not computed yet
+	default:
+		f.CanMerge = new(false)
+	}
 	var approvals struct {
 		ApprovedBy []struct{} `json:"approved_by"`
 	}

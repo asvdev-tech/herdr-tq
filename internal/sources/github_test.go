@@ -31,7 +31,7 @@ func TestGitHubPRs(t *testing.T) {
 			{"name": "lint", "status": "completed", "conclusion": "success"},
 			{"name": "test", "status": "completed", "conclusion": "failure", "html_url": "https://github.com/o/svc/runs/1"},
 			{"name": "e2e", "status": "in_progress"}]}`,
-		"graphql": `{"data": {"repository": {"pullRequest": {"mergeable": "CONFLICTING", "reviewDecision": "CHANGES_REQUESTED",
+		"graphql": `{"data": {"repository": {"pullRequest": {"mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY", "reviewDecision": "CHANGES_REQUESTED",
 			"reviewThreads": {"nodes": [{"isResolved": false}, {"isResolved": true}]}}}}}`,
 		"repos/o/lib/pulls/9":                             `{"html_url": "https://github.com/o/lib/pull/9", "state": "closed", "merged": true, "merge_commit_sha": "mmm", "head": {"sha": "bbb"}}`,
 		"repos/o/lib/commits/bbb/check-runs?per_page=100": `{"check_runs": [{"name": "test", "status": "completed", "conclusion": "success"}]}`,
@@ -47,7 +47,7 @@ func TestGitHubPRs(t *testing.T) {
 		t.Errorf("merged, by link: %+v", lib)
 	}
 	if svc.State != "open" || svc.CI != "failed" || len(svc.FailedBuilds) != 1 || svc.FailedBuilds[0].Name != "test" || svc.OpenThreads != 1 ||
-		!svc.Conflict || svc.Review != "changes" {
+		!svc.Conflict || svc.Review != "changes" || svc.CanMerge == nil || *svc.CanMerge {
 		t.Errorf("open, by branch: %+v", svc)
 	}
 }

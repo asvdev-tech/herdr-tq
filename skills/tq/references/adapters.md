@@ -33,10 +33,10 @@ Kinds: `prs`, `releases`, `images`, `notices` (watcher facts), `tracker` (task t
 
 `gitlab` and `github` find a subtask's MRs/PRs by link (`tq link pr`) and by the subtask branch in the
 repository of its clone, when origin is on that server. They report state, CI and failed jobs,
-unresolved threads, conflicts, the reviewers' verdict and the landed commit. `github-deployments` counts
-a deployment to the environment (Actions with `environment:`) as the release when its commit contains
-the landed commit of the PR or the commit pushed by a `push` stage; if only failed deployments contain
-it, the release failed.
+unresolved threads, conflicts, the reviewers' verdict, whether the PR can be merged and the landed
+commit. `github-deployments` counts a deployment to the environment (Actions with `environment:`) as the
+release when its commit contains the landed commit of the PR or the commit pushed by a `push` stage; if
+only failed deployments contain it, the release failed.
 
 tq stores no tokens: built-ins rely on their CLI's login, external adapters handle auth themselves.
 
@@ -81,7 +81,7 @@ Task on stdin:
 [{"sub": "api", "repo": "team/svc", "number": 12, "url": "https://…", "state": "open",
   "head": "abc1234…", "ci": "failed", "open_threads": 2, "merge_commit": "",
   "failed_builds": [{"name": "test", "url": "https://…"}],
-  "conflict": false, "review": "changes",
+  "conflict": false, "review": "changes", "can_merge": false,
   "auto_review_done": true, "auto_review_commit": "abc1234", "auto_review_findings": 1}]
 ```
 
@@ -90,11 +90,13 @@ not tied to a subtask. Optional:
 
 - `conflict` — the PR conflicts with its target branch;
 - `review` — people's verdict on the current head: `approved`, `changes`, or empty when there is none;
+- `can_merge` — the hosting would merge the PR now by its own rules: required approvals, checks,
+  blocking comments, conflicts. Leave it out when unknown;
 - `auto_review_*` — an automated reviewer (a bot) has looked at `auto_review_commit` and left
   `auto_review_findings` comments.
 
-A conflict or `changes` calls the person; an approval or a clean automated review with a green build and
-no conflict means "ready to merge".
+A conflict or `changes` calls the person. "Ready to merge" follows `can_merge` when the adapter reports
+it; without it, an approval or a clean automated review with a green build and no conflict.
 
 `releases` answer — per subtask whose code has landed (PR or push):
 

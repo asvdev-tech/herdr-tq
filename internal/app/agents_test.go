@@ -40,7 +40,7 @@ func agentLifecycle(t *testing.T, route string) {
 	if _, err := h.a.StartAgent(h.ctx, "PROJ-7", "a"); err == nil || !strings.Contains(err.Error(), "--repo") {
 		t.Fatalf("without a repository the hint mentions --repo: %v", err)
 	}
-	must(h.a.UpdateSub(h.ctx, "PROJ-7", "a", SubPatch{Repo: ptr(h.repo()), Trust: false}))(t)
+	must(h.a.UpdateSub(h.ctx, "PROJ-7", "a", SubPatch{Repo: new(h.repo()), Trust: false}))(t)
 
 	dev := s.start()
 	if dev.Worktree != filepath.Join(h.a.cfg.WorktreesDir, "backend", "PROJ-7-a") || dev.Terminal != "t1" {
@@ -249,11 +249,11 @@ func TestTrustedRepoMarksWorktree(t *testing.T) {
 	b := h.sub("PROJ-11", SubSpec{Suffix: "b", Skip: []string{"Research"}})
 	a.move("Dev")
 	b.move("Dev")
-	must(h.a.UpdateSub(h.ctx, "PROJ-11", "a", SubPatch{Repo: ptr(h.repo()), Trust: false}))(t)
+	must(h.a.UpdateSub(h.ctx, "PROJ-11", "a", SubPatch{Repo: new(h.repo()), Trust: false}))(t)
 	if trusted(a.start().Worktree) {
 		t.Fatal("without --trust tq must not touch Claude trust")
 	}
-	must(h.a.UpdateSub(h.ctx, "PROJ-11", "b", SubPatch{Repo: ptr(h.repo()), Trust: true}))(t)
+	must(h.a.UpdateSub(h.ctx, "PROJ-11", "b", SubPatch{Repo: new(h.repo()), Trust: true}))(t)
 	if !trusted(b.start().Worktree) {
 		t.Fatal("a worktree of a trusted repository must become trusted for Claude")
 	}
@@ -262,7 +262,7 @@ func TestTrustedRepoMarksWorktree(t *testing.T) {
 	c.move("Dev")
 	repo := h.repo()
 	must0(agents.TrustIn(claude, filepath.Dir(repo)))(t)
-	must(h.a.UpdateSub(h.ctx, "PROJ-11", "c", SubPatch{Repo: ptr(repo)}))(t)
+	must(h.a.UpdateSub(h.ctx, "PROJ-11", "c", SubPatch{Repo: new(repo)}))(t)
 	if !trusted(c.start().Worktree) || !trusted(repo) {
 		t.Fatal("a worktree of a clone Claude already trusts, and the clone itself, must become trusted")
 	}
@@ -710,7 +710,7 @@ func TestBackgroundObserver(t *testing.T) {
 	route[route.Index("Observation")].Background = true
 	h.a.cfg.Routes["feature-service"] = route
 	s := h.sub("PROJ-50", SubSpec{Route: "feature-service", Repo: h.repo()})
-	s.update(SubPatch{Check: &CheckSpec{Text: ptr("no errors")}})
+	s.update(SubPatch{Check: &CheckSpec{Text: new("no errors")}})
 	s.move("Merged")
 	h.release("PROJ-50", ReleaseFact{Sub: "a", Started: true, Deployed: true, Version: "v1"})
 	h.watch()

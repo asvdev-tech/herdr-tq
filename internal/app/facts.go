@@ -248,9 +248,8 @@ func reviewedHead(f PRFact) bool {
 		(strings.HasPrefix(f.Head, f.AutoReviewCommit) || strings.HasPrefix(f.AutoReviewCommit, f.Head))
 }
 
-// autoReview: the automated review of head is done. Findings wake the subtask agent (or request me if none); no
-// findings or a people's approval, a green build and no conflict mean "ready to merge". A request I closed for
-// the same head is not repeated.
+// autoReview: the automated review of head is done. Findings wake the subtask agent (or request me if none); a
+// mergeable PR means "ready to merge". A request I closed for the same head is not repeated.
 func (a *App) autoReview(tx *store.Tx, t store.Task, s store.Subtask, facts []PRFact, live map[string]bool) (wake, error) {
 	var findings, ready []string
 	heads, readyHeads := "", ""
@@ -262,15 +261,15 @@ func (a *App) autoReview(tx *store.Tx, t store.Task, s store.Subtask, facts []PR
 		if reviewed {
 			heads += f.Head
 		}
-		switch {
-		case reviewed && f.AutoReviewFindings > 0:
+		if reviewed && f.AutoReviewFindings > 0 {
 			findings = append(findings, fmt.Sprintf("%s #%d (%s): %d", f.Repo, f.Number, f.URL, f.AutoReviewFindings))
-		case f.CI == "ok" && !f.Conflict && f.Review != "changes" && (reviewed || f.Review == "approved"):
+		}
+		if mergeable(f, reviewed) {
 			ready = append(ready, fmt.Sprintf("%s #%d", f.Repo, f.Number))
 			readyHeads += f.Head
 		}
 	}
-	if len(ready) > 0 && len(findings) == 0 {
+	if len(ready) > 0 {
 		if _, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqMergeReady, i18n.T("Review passed and the build is green — ready to merge: %s", strings.Join(ready, ", ")), "ready"+readyHeads); err != nil {
 			return wake{}, err
 		}
@@ -288,6 +287,16 @@ func (a *App) autoReview(tx *store.Tx, t store.Task, s store.Subtask, facts []PR
 		return wake{}, err
 	}
 	return a.wakeAuthor(tx, t, s, live, model.ReqAutoReview, reviewText(a.skillRef(t.Profile, skill), findings), nil)
+}
+
+// mergeable: the hosting's own verdict when the adapter knows it — only it knows which approvals and which
+// comments block a merge; otherwise a clean automated review or an approval, a green build and no conflict.
+func mergeable(f PRFact, reviewed bool) bool {
+	if f.CanMerge != nil {
+		return *f.CanMerge
+	}
+	return f.CI == "ok" && !f.Conflict && f.Review != "changes" &&
+		(reviewed && f.AutoReviewFindings == 0 || f.Review == "approved")
 }
 
 // prProblems: a conflict with the target branch or people asking for changes — a request to me, once per head.

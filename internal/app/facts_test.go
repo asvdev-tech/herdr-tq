@@ -242,8 +242,8 @@ func TestSetOrder(t *testing.T) {
 	for _, s := range []string{"a", "b", "c", "d"} {
 		must(a.AddSub(ctx, "PROJ-41", SubSpec{Suffix: s, Title: s}))(t)
 	}
-	must(a.UpdateSub(ctx, "PROJ-41", "c", SubPatch{Order: ptr(1)}))(t)
-	v := must(a.UpdateSub(ctx, "PROJ-41", "a", SubPatch{Order: ptr(4)}))(t)
+	must(a.UpdateSub(ctx, "PROJ-41", "c", SubPatch{Order: new(1)}))(t)
+	v := must(a.UpdateSub(ctx, "PROJ-41", "a", SubPatch{Order: new(4)}))(t)
 	var got []string
 	for _, s := range v.Subtasks {
 		got = append(got, fmt.Sprintf("%d%s", s.Order, s.Suffix))
@@ -251,12 +251,10 @@ func TestSetOrder(t *testing.T) {
 	if strings.Join(got, " ") != "1c 2b 3d 4a" {
 		t.Fatalf("order: %v", got)
 	}
-	if _, err := a.UpdateSub(ctx, "PROJ-41", "a", SubPatch{Order: ptr(9)}); err == nil {
+	if _, err := a.UpdateSub(ctx, "PROJ-41", "a", SubPatch{Order: new(9)}); err == nil {
 		t.Fatal("a place outside the list is an error")
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // sub update is atomic: an error in one field leaves the others unchanged.
 func TestUpdateSubAtomic(t *testing.T) {
@@ -265,7 +263,7 @@ func TestUpdateSubAtomic(t *testing.T) {
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-42", ""))(t)
 	must(a.AddSub(ctx, "PROJ-42", SubSpec{Suffix: "a", Title: "Old"}))(t)
-	if _, err := a.UpdateSub(ctx, "PROJ-42", "a", SubPatch{Title: ptr("New"), After: []string{"nope"}}); err == nil {
+	if _, err := a.UpdateSub(ctx, "PROJ-42", "a", SubPatch{Title: new("New"), After: []string{"nope"}}); err == nil {
 		t.Fatal("a dependency on a missing subtask must be rejected")
 	}
 	if s := sub(t, a, "PROJ-42", "a"); s.Title != "Old" {
@@ -357,5 +355,23 @@ func TestNotices(t *testing.T) {
 	h.notices("PROJ-42", true, alert)
 	if k := h.requests("PROJ-42"); !slices.Equal(k, []string{"notice_answer"}) {
 		t.Fatalf("new tone replaces the old one, the dropped notice closes: %v", k)
+	}
+}
+
+// The hosting's can_merge decides: non-blocking findings do not stop it, a missing approval does.
+func TestCanMergeDecides(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.sub("PROJ-43", SubSpec{}).move("Review", "the watcher will find the PR")
+	pr := PRFact{Sub: "a", Repo: "PROJ/svc", Number: 5, URL: "u", State: "open", Head: "h1", CI: "ok",
+		AutoReviewDone: true, AutoReviewCommit: "h1", Review: "approved", CanMerge: new(false)}
+	h.prs("PROJ-43", pr)
+	if k := h.requests("PROJ-43"); len(k) != 0 {
+		t.Fatalf("approved and clean, but the hosting would not merge: %v", k)
+	}
+	pr.CanMerge, pr.AutoReviewFindings, pr.Review = new(true), 1, ""
+	h.prs("PROJ-43", pr)
+	if k := h.requests("PROJ-43"); !slices.Contains(k, "merge_ready") || !slices.Contains(k, "auto_review") {
+		t.Fatalf("the hosting would merge despite a finding: %v", k)
 	}
 }

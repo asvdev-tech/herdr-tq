@@ -175,9 +175,10 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		Data struct {
 			Repository struct {
 				PullRequest struct {
-					Mergeable      string `json:"mergeable"`
-					ReviewDecision string `json:"reviewDecision"`
-					ReviewThreads  struct {
+					Mergeable        string `json:"mergeable"`
+					MergeStateStatus string `json:"mergeStateStatus"`
+					ReviewDecision   string `json:"reviewDecision"`
+					ReviewThreads    struct {
 						Nodes []struct {
 							IsResolved bool `json:"isResolved"`
 						} `json:"nodes"`
@@ -197,6 +198,13 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		}
 	}
 	f.Conflict = gql.Mergeable == "CONFLICTING"
+	// UNSTABLE: only non-required checks fail, GitHub still merges; UNKNOWN: not computed yet.
+	switch gql.MergeStateStatus {
+	case "CLEAN", "HAS_HOOKS", "UNSTABLE":
+		f.CanMerge = new(true)
+	case "BLOCKED", "BEHIND", "DIRTY", "DRAFT":
+		f.CanMerge = new(false)
+	}
 	switch gql.ReviewDecision {
 	case "APPROVED":
 		f.Review = "approved"
@@ -209,7 +217,7 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 func short(sha string) string { return sha[:min(9, len(sha))] }
 
 const reviewThreadsQuery = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergeable reviewDecision reviewThreads(first: 100) { nodes { isResolved } } } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergeable mergeStateStatus reviewDecision reviewThreads(first: 100) { nodes { isResolved } } } }
 }`
 
 // GitHubDeployments is the releases adapter: a rollout to a Deployments environment (usually from Actions)
