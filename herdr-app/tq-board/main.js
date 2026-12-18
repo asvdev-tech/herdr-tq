@@ -930,9 +930,10 @@ export default class Board extends View {
     });
   }
 
-  // Panel actions go right under the title, reachable without scrolling, in groups by what they act on.
+  // Action groups by what they act on, each in its own box. The agent group goes on top of a panel, as it is
+  // needed most; the task's or subtask's own actions wait at the bottom.
   actions(t, panel, groups) {
-    const shown = groups.map((g) => ({ ...g, buttons: g.buttons.flat().filter(Boolean) })).filter((g) => g.buttons.length);
+    const shown = groups.filter(Boolean).map((g) => ({ ...g, buttons: g.buttons.flat().filter(Boolean) })).filter((g) => g.buttons.length);
     if (!shown.length) return;
     panel.child(v_flex().gap(8).children(shown.map((g) => v_flex().p(8).gap(6).rounded(8).bg(tint(t.background, 0.35)).border_1().border_color(tint(t.border, 0.6))
       .child(div().text_size(10).font_semibold().text_color(t.dim).child(g.title.toUpperCase()))
@@ -1029,14 +1030,7 @@ export default class Board extends View {
       .when(Boolean(task.ticket_status), (el) => el.child(this.pill(tr("Ticket: {0}", task.ticket_status), t.muted)))
       .when(Boolean(task.ticket_url), (el) => el.child(this.button(t, "ticket", tr("{0} ↗", task.ticket), "", () => openUrl(task.ticket_url))))
       .children(this.labelPills(t, task)));
-    this.actions(t, panel, [
-      { title: tr("Task"), buttons: this.taskActions(t, task), note: task.pause_reason && tr("Paused: {0}", task.pause_reason) },
-      this.taskAgentGroup(t, task),
-      task.dir && { title: tr("Task folder"), note: tildePath(task.dir), buttons: [
-        this.button(t, "dir-open", tr("Open"), "", () => openUrl(task.dir)),
-        this.button(t, "dir-rm", tr("Remove folder"), "danger", (cx) => this.act(cx, ["dir", "rm", task.key], tr("Remove folder {0}", task.key)))] },
-    ].filter(Boolean));
-    if (this.bulk?.key === task.key) panel.child(this.bulkRow(t, task.key));
+    this.actions(t, panel, [this.taskAgentGroup(t, task)]);
 
     if (task.requests.length) {
       panel.child(this.section(t, tr("Waiting for me")));
@@ -1089,6 +1083,13 @@ export default class Board extends View {
       }
     }
 
+    this.actions(t, panel, [
+      task.dir && { title: tr("Task folder"), note: tildePath(task.dir), buttons: [
+        this.button(t, "dir-open", tr("Open"), "", () => openUrl(task.dir)),
+        this.button(t, "dir-rm", tr("Remove folder"), "danger", (cx) => this.act(cx, ["dir", "rm", task.key], tr("Remove folder {0}", task.key)))] },
+      { title: tr("Task"), buttons: this.taskActions(t, task), note: task.pause_reason && tr("Paused: {0}", task.pause_reason) },
+    ]);
+    if (this.bulk?.key === task.key) panel.child(this.bulkRow(t, task.key));
     return panel;
   }
 
@@ -1123,13 +1124,7 @@ export default class Board extends View {
     const r = s.run;
     const agentLive = r && r.status === "running";
     const ready = active && s.handler === "agent" && s.phase === "ready";
-    this.actions(t, panel, [
-      { title: tr("Subtask"), buttons: [
-        active && s.next && this.button(t, "act-next", tr("Next: {0}", stageName(s.next)), "primary",
-          (cx) => this.act(cx, ["move", ref, s.next], `${ref} → ${stageName(s.next)}`)),
-        active && this.button(t, "act-cancel", tr("Cancel subtask"), "danger", (cx) => this.act(cx, ["sub", "cancel", ref], ""))] },
-      this.subAgentGroup(t, ref, s, active && agentLive, ready),
-    ]);
+    this.actions(t, panel, [this.subAgentGroup(t, ref, s, active && agentLive, ready)]);
 
     const reqs = task.requests.filter((r) => r.sub === s.suffix);
     if (reqs.length) {
@@ -1197,6 +1192,10 @@ export default class Board extends View {
 
     const checkAt = route.findIndex((x) => x.requires === "check");
     if (checkAt >= 0 && s.status === "active" && cur <= checkAt) panel.child(this.check(t, ref, s));
+    this.actions(t, panel, [{ title: tr("Subtask"), buttons: [
+      active && s.next && this.button(t, "act-next", tr("Next: {0}", stageName(s.next)), "primary",
+        (cx) => this.act(cx, ["move", ref, s.next], `${ref} → ${stageName(s.next)}`)),
+      active && this.button(t, "act-cancel", tr("Cancel subtask"), "danger", (cx) => this.act(cx, ["sub", "cancel", ref], ""))] }]);
     return panel;
   }
 
