@@ -68,10 +68,11 @@ const RU = {
   "Resolved": "Разобрался",
   "Open agent tab": "Открыть вкладку агента",
   "Ticket: {0}": "Тикет: {0}",
-  "Session with agent": "Сессия с агентом",
   "Agent": "Агент",
   "{0}: gather context, discuss the solution, create subtasks": "{0}: собрать контекст, обсудить решение, завести подзадачи",
-  "Task folder: {0}": "Папка задачи: {0}",
+  "Task": "Задача",
+  "Subtask": "Подзадача",
+  "Task folder": "Папка задачи",
   "Open": "Открыть",
   "Remove folder {0}": "Убрать папку {0}",
   "Paused: {0}": "Пауза: {0}",
@@ -104,7 +105,6 @@ const RU = {
   "The agent session is open, but tq is not driving it now": "Сессия агента открыта, но tq её сейчас не ведёт",
   "Continue in the open session": "Продолжить в открытой сессии",
   "New session": "Новая сессия",
-  "Open tab": "Открыть вкладку",
   "Agent {0}": "Агент {0}",
   "The stage agent has not been started yet": "Агент стадии ещё не запущен",
   "Start agent": "Запустить агента",
@@ -930,6 +930,23 @@ export default class Board extends View {
     });
   }
 
+  // Panel actions go right under the title, reachable without scrolling, in groups by what they act on.
+  actions(t, panel, groups) {
+    const shown = groups.map((g) => ({ ...g, buttons: g.buttons.flat().filter(Boolean) })).filter((g) => g.buttons.length);
+    if (!shown.length) return;
+    panel.child(v_flex().gap(8).children(shown.map((g) => v_flex().p(8).gap(6).rounded(8).bg(tint(t.background, 0.35)).border_1().border_color(tint(t.border, 0.6))
+      .child(div().text_size(10).font_semibold().text_color(t.dim).child(g.title.toUpperCase()))
+      .child(h_flex().gap(8).flex_wrap().children(g.buttons))
+      .when(Boolean(g.note), (el) => el.child(div().text_size(11).text_color(t.muted).whitespace_normal().child(g.note))))));
+  }
+
+  // One agent button for every panel: open its tab if there is one, otherwise start it.
+  agentButton(t, terminal, start, kind = "") {
+    return terminal
+      ? this.button(t, "agent-open", tr("Open agent tab"), "", () => goToTab(terminal))
+      : this.button(t, "agent-start", tr("Start agent"), kind, start);
+  }
+
   section(t, title) {
     return div().pt(8).text_size(11).font_semibold().text_color(t.dim).child(title.toUpperCase());
   }
@@ -1012,20 +1029,14 @@ export default class Board extends View {
       .when(Boolean(task.ticket_status), (el) => el.child(this.pill(tr("Ticket: {0}", task.ticket_status), t.muted)))
       .when(Boolean(task.ticket_url), (el) => el.child(this.button(t, "ticket", tr("{0} ↗", task.ticket), "", () => openUrl(task.ticket_url))))
       .children(this.labelPills(t, task)));
-    if (task.status !== "done") {
-      panel.child(h_flex().gap(8).items_center()
-        .child(this.button(t, "session", tr("Session with agent"), "", () => this.startPlanner(task)))
-        .child(div().flex_1().min_w(0).whitespace_normal().text_size(11).text_color(t.muted)
-          .child(tr("{0}: gather context, discuss the solution, create subtasks", this.board?.profiles?.[task.profile]?.agent_name ?? tr("Agent")))));
-    }
-    if (task.dir) {
-      panel.child(h_flex().gap(8).items_center()
-        .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).truncate().child(tr("Task folder: {0}", tildePath(task.dir))))
-        .child(this.button(t, "dir-open", tr("Open"), "", () => openUrl(task.dir)))
-        .child(this.button(t, "dir-rm", tr("Remove folder"), "danger", (cx) => this.act(cx, ["dir", "rm", task.key], tr("Remove folder {0}", task.key)))));
-    }
-    if (task.pause_reason) panel.child(div().text_size(12).text_color(t.muted).child(tr("Paused: {0}", task.pause_reason)));
-    if (task.session_tab || task.agents_left_open) panel.child(this.taskCleanupRow(t, task));
+    this.actions(t, panel, [
+      { title: tr("Task"), buttons: this.taskActions(t, task), note: task.pause_reason && tr("Paused: {0}", task.pause_reason) },
+      this.taskAgentGroup(t, task),
+      task.dir && { title: tr("Task folder"), note: tildePath(task.dir), buttons: [
+        this.button(t, "dir-open", tr("Open"), "", () => openUrl(task.dir)),
+        this.button(t, "dir-rm", tr("Remove folder"), "danger", (cx) => this.act(cx, ["dir", "rm", task.key], tr("Remove folder {0}", task.key)))] },
+    ].filter(Boolean));
+    if (this.bulk?.key === task.key) panel.child(this.bulkRow(t, task.key));
 
     if (task.requests.length) {
       panel.child(this.section(t, tr("Waiting for me")));
@@ -1078,22 +1089,23 @@ export default class Board extends View {
       }
     }
 
-    const actions = h_flex().pt(8).gap(8).flex_wrap();
-    if (task.status === "backlog") {
-      actions.child(this.button(t, "act-start", tr("Start"), "primary", (cx) => this.act(cx, ["start", task.key], "")));
-      actions.child(this.button(t, "act-close", tr("Close"), "", (cx) => this.act(cx, ["close", task.key], tr("Close {0}", task.key))));
-    }
-    if (task.status === "in_progress") {
-      actions.child(this.button(t, "act-close", tr("Close"), task.labels.closable ? "primary" : "", (cx) => this.act(cx, ["close", task.key], tr("Close {0}", task.key))));
-      actions.child(task.labels.paused
-        ? this.button(t, "act-unpause", tr("Unpause"), "", (cx) => this.act(cx, ["unpause", task.key], ""))
-        : this.button(t, "act-pause", tr("Pause 3 days"), "", (cx) => this.act(cx, ["pause", task.key, "--until", PAUSE_DEFAULT], "")));
-    }
-    if (task.status === "done") actions.child(this.button(t, "act-reopen", tr("Reopen"), "", (cx) => this.act(cx, ["reopen", task.key], "")));
-    actions.child(this.button(t, "act-edit", tr("Edit"), "", () => this.exportDoc(task.key)));
-    panel.child(actions);
-    if (this.bulk?.key === task.key) panel.child(this.bulkRow(t, task.key));
     return panel;
+  }
+
+  taskActions(t, task) {
+    const close = (kind) => this.button(t, "act-close", tr("Close"), kind, (cx) => this.act(cx, ["close", task.key], tr("Close {0}", task.key)));
+    const edit = this.button(t, "act-edit", tr("Edit"), "", () => this.exportDoc(task.key));
+    switch (task.status) {
+      case "backlog":
+        return [this.button(t, "act-start", tr("Start"), "primary", (cx) => this.act(cx, ["start", task.key], "")), close(""), edit];
+      case "in_progress":
+        return [close(task.labels.closable ? "primary" : ""), task.labels.paused
+          ? this.button(t, "act-unpause", tr("Unpause"), "", (cx) => this.act(cx, ["unpause", task.key], ""))
+          : this.button(t, "act-pause", tr("Pause 3 days"), "", (cx) => this.act(cx, ["pause", task.key, "--until", PAUSE_DEFAULT], "")), edit];
+      case "done":
+        return [this.button(t, "act-reopen", tr("Reopen"), "", (cx) => this.act(cx, ["reopen", task.key], "")), edit];
+    }
+    return [edit];
   }
 
   subPanel(t, task, s) {
@@ -1107,8 +1119,17 @@ export default class Board extends View {
       .child(this.dot(t[st.tone] ?? t.muted))
       .child(div().flex_1().min_w(0).text_size(12).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(st.text))
       .child(div().text_size(11).text_color(t.dim).child(tr("route {0}", s.route))));
-    // A closed subtask with a leftover agent or worktree gets its cleanup right under the highlighted line.
-    if (s.left_open) panel.child(this.cleanupRow(t, s, ref, false));
+    const active = s.status === "active" && task.status !== "done";
+    const r = s.run;
+    const agentLive = r && r.status === "running";
+    const ready = active && s.handler === "agent" && s.phase === "ready";
+    this.actions(t, panel, [
+      { title: tr("Subtask"), buttons: [
+        active && s.next && this.button(t, "act-next", tr("Next: {0}", stageName(s.next)), "primary",
+          (cx) => this.act(cx, ["move", ref, s.next], `${ref} → ${stageName(s.next)}`)),
+        active && this.button(t, "act-cancel", tr("Cancel subtask"), "danger", (cx) => this.act(cx, ["sub", "cancel", ref], ""))] },
+      this.subAgentGroup(t, ref, s, active && agentLive, ready),
+    ]);
 
     const reqs = task.requests.filter((r) => r.sub === s.suffix);
     if (reqs.length) {
@@ -1122,7 +1143,6 @@ export default class Board extends View {
     }
 
     panel.child(this.section(t, tr("Stages")));
-    const active = s.status === "active" && task.status !== "done";
     const pending = this.pendingStage?.ref === ref ? this.pendingStage.stage : null;
     panel.child(v_flex().gap(2).children(route.flatMap((stage, i) => {
       const skipped = s.skipped.includes(stage.name);
@@ -1177,39 +1197,55 @@ export default class Board extends View {
 
     const checkAt = route.findIndex((x) => x.requires === "check");
     if (checkAt >= 0 && s.status === "active" && cur <= checkAt) panel.child(this.check(t, ref, s));
-
-    const r = s.run;
-    const agentLive = r && r.status === "running";
-    const tabsOpen = (s.agent_tabs ?? []).length > 0;
-    if (active && (agentLive || tabsOpen || (s.handler === "agent" && s.phase === "ready"))) {
-      panel.child(this.section(t, tr("Agent")));
-      if (agentLive) {
-        panel.child(h_flex().gap(8).items_center().flex_wrap()
-          .child(this.dot(t.working))
-          .child(div().text_size(12).child(tr("working · stage {0} · {1}", stageName(r.stage), tr(r.mode === "background" ? "in background" : "in a tab"))))
-          .when(Boolean(r.terminal), (el) => el.child(this.button(t, "agent-open", tr("Open agent tab"), "", () => goToTab(r.terminal)))));
-      } else if (active && s.handler === "agent" && s.phase === "ready" && s.session_tab) {
-        panel.child(div().text_size(12).text_color(t.muted).child(tr("The agent session is open, but tq is not driving it now")));
-        panel.child(h_flex().gap(8).flex_wrap()
-          .child(this.button(t, "agent-attach", tr("Continue in the open session"), "primary", (cx) => this.act(cx, ["run", ref, "--attach"], tr("Agent {0}", ref))))
-          .child(this.button(t, "agent-new", tr("New session"), "", (cx) => this.act(cx, ["run", ref, "--new"], tr("Agent {0}", ref))))
-          .child(this.button(t, "agent-tab", tr("Open tab"), "", () => goToTab(s.session_tab))));
-      } else if (active && s.handler === "agent" && s.phase === "ready") {
-        panel.child(h_flex().gap(8).items_center()
-          .child(div().flex_1().text_size(12).text_color(t.muted).child(tr("The stage agent has not been started yet")))
-          .child(this.button(t, "agent-start", tr("Start agent"), "primary", (cx) => this.act(cx, ["run", ref], tr("Agent {0}", ref)))));
-      }
-      if (tabsOpen) panel.child(this.cleanupRow(t, s, ref, agentLive));
-    }
-
-    if (active) {
-      const next = s.next;
-      panel.child(h_flex().pt(8).gap(8).flex_wrap()
-        .when(Boolean(next), (el) => el.child(this.button(t, "act-next", tr("Next: {0}", stageName(next)), "primary",
-          (cx) => this.act(cx, ["move", ref, next], `${ref} → ${stageName(next)}`))))
-        .child(this.button(t, "act-cancel", tr("Cancel subtask"), "danger", (cx) => this.act(cx, ["sub", "cancel", ref], ""))));
-    }
     return panel;
+  }
+
+  // The task session: open or start it; closing also cleans up after closed subtasks, active ones are not touched.
+  taskAgentGroup(t, task) {
+    if (task.status === "done" && !task.session_tab && !task.agents_left_open) return null;
+    const left = task.subtasks.filter((s) => s.left_open).map((s) => s.suffix);
+    const note = [
+      !task.session_tab && task.status !== "done" ? tr("{0}: gather context, discuss the solution, create subtasks", this.board?.profiles?.[task.profile]?.agent_name ?? tr("Agent")) : "",
+      task.session_tab ? tr("Closes the task session together with its workspace") : "",
+      left.length ? tr("Cleans up after closed subtasks {0}: agents and worktrees, the branches stay; anything unsaved is left alone", left.join(", ")) : "",
+    ].filter(Boolean).join(". ");
+    return { title: tr("Agent"), note, buttons: [
+      task.status !== "done" && this.agentButton(t, task.session_tab, () => this.startPlanner(task)),
+      (task.session_tab || task.agents_left_open) && this.button(t, "task-agent-stop", tr("Close agent"), "danger", (cx) => this.act(cx, ["stop", task.key], tr("Agents of {0} closed", task.key)))] };
+  }
+
+  subAgentGroup(t, ref, s, live, ready) {
+    const run = (...flags) => (cx) => this.act(cx, ["run", ref, ...flags], tr("Agent {0}", ref));
+    const r = s.run;
+    const buttons = [];
+    let state = "";
+    if (live) {
+      state = tr("working · stage {0} · {1}", stageName(r.stage), tr(r.mode === "background" ? "in background" : "in a tab"));
+      buttons.push(r.terminal && this.agentButton(t, r.terminal));
+    } else if (ready && s.session_tab) {
+      state = tr("The agent session is open, but tq is not driving it now");
+      buttons.push(this.button(t, "agent-attach", tr("Continue in the open session"), "primary", run("--attach")),
+        this.button(t, "agent-new", tr("New session"), "", run("--new")), this.agentButton(t, s.session_tab));
+    } else if (ready) {
+      state = tr("The stage agent has not been started yet");
+      buttons.push(this.agentButton(t, "", run(), "primary"));
+    }
+    const tabs = s.agent_tabs ?? [];
+    const trees = s.status !== "active" ? s.worktrees ?? [] : [];
+    if (tabs.length || s.left_open) {
+      // Before closing you may need to ask the agent what it left in the worktree.
+      const shown = new Set([live ? r.terminal : "", s.session_tab].filter(Boolean));
+      const other = tabs.filter((x) => !shown.has(x));
+      buttons.push(...other.map((x, i) => this.button(t, `agent-goto-${i}`, other.length > 1 ? tr("Tab {0}", i + 1) : tr("Open agent tab"), "", () => goToTab(x))),
+        this.button(t, "agent-stop", tabs.length ? tr("Close agent") : tr("Delete worktree"), "danger", (cx) => this.act(cx, ["sub", "stop", ref], tr("Agent {0} closed", ref))));
+    }
+    const note = [state,
+      tabs.length && live ? tr("Stops the agent's work") : "",
+      tabs.length && !live ? tr("Agents are working in the worktree: {0}", tabs.join(", ")) : "",
+      trees.length === 1 ? tr("worktree {0} will be removed, the branch stays; if anything in it is unsaved, it will not be removed", tildePath(trees[0])) : "",
+      trees.length > 1 ? tr("worktrees {0} will be removed, the branches stay; if anything in any of them is unsaved, none will be removed", trees.map(tildePath).join(", ")) : "",
+    ].filter(Boolean).join(". ");
+    return { title: tr("Agent"), note, buttons };
   }
 
   code(t, ref, s) {
@@ -1303,37 +1339,6 @@ export default class Board extends View {
         .child(this.button(t, "modal-cancel", tr("Cancel"), "", close))
         .child(this.button(t, "modal-ok", okLabel(m.args), "primary", (cx) => this.confirmModal(cx))),
     ]);
-  }
-
-  // "Close agent": agent tabs, plus the worktree of a closed subtask.
-  cleanupRow(t, s, ref, agentLive) {
-    const tabs = (s.agent_tabs ?? []).length;
-    const trees = s.status !== "active" ? s.worktrees ?? [] : [];
-    const what = [
-      agentLive ? tr("Stops the agent's work") : tabs ? tr("Agents are working in the worktree: {0}", s.agent_tabs.join(", ")) : "",
-      trees.length === 1 ? tr("worktree {0} will be removed, the branch stays; if anything in it is unsaved, it will not be removed", tildePath(trees[0])) : "",
-      trees.length > 1 ? tr("worktrees {0} will be removed, the branches stay; if anything in any of them is unsaved, none will be removed", trees.map(tildePath).join(", ")) : "",
-    ].filter(Boolean).join(". ");
-    // Before closing you may need to ask the agent what it left in the worktree.
-    const shown = new Set([agentLive ? s.run?.terminal : "", s.session_tab].filter(Boolean));
-    const open = (s.agent_tabs ?? []).filter((x) => !shown.has(x));
-    return v_flex().gap(6)
-      .child(div().text_size(12).text_color(t.muted).whitespace_normal().child(what))
-      .child(h_flex().gap(8).flex_wrap()
-        .children(open.map((x, i) => this.button(t, `agent-goto-${i}`, open.length > 1 ? tr("Tab {0}", i + 1) : tr("Open agent tab"), "", () => goToTab(x))))
-        .child(this.button(t, "agent-stop", tabs ? tr("Close agent") : tr("Delete worktree"), "danger", (cx) => this.act(cx, ["sub", "stop", ref], tr("Agent {0} closed", ref)))));
-  }
-
-  // Task-level "Close agent": the task session and leftovers of closed subtasks; active subtasks are not touched.
-  taskCleanupRow(t, task) {
-    const left = task.subtasks.filter((s) => s.left_open).map((s) => s.suffix);
-    const what = [
-      task.session_tab ? tr("Closes the task session together with its workspace") : "",
-      left.length ? tr("Cleans up after closed subtasks {0}: agents and worktrees, the branches stay; anything unsaved is left alone", left.join(", ")) : "",
-    ].filter(Boolean).join(". ");
-    return h_flex().gap(8).items_center()
-      .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).whitespace_normal().child(what))
-      .child(this.button(t, "task-agent-stop", tr("Close agent"), "danger", (cx) => this.act(cx, ["stop", task.key], tr("Agents of {0} closed", task.key))));
   }
 
   // Dialog over the board: a click outside closes it, clicks inside do not reach the board.
