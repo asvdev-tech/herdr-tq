@@ -47,6 +47,20 @@ Then ask your agent to **"set up tq"** — the `tq` skill walks through the conf
 post-release checks, IDE, and adapters for your git hosting and deploys. Open the board from the Herdr app
 command palette — *tq: task board* (or ⌘⇧B).
 
+## Board keys
+
+| Action | macOS | Linux |
+|---|---|---|
+| Open the board over the window | ⌘⇧B | Super+Shift+B |
+| Tasks view | ⌘1 | Super+1 |
+| Subtasks view | ⌘2 | Super+2 |
+| Send a reply, a reason or a new title | Enter | Enter |
+| Close the dialog, then the edit, then the panel | Esc | Esc |
+
+`tq setup` binds ⌘⇧B only if the key is free in Herdr app's `keys.json`; otherwise it says so, and you
+can bind `mod.open:tq-board` to a key of your own. ⌘1 and ⌘2 work while the board has focus and leave
+Herdr app's tab switching alone elsewhere.
+
 ## How it works
 
 ```mermaid

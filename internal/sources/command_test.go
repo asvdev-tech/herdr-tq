@@ -110,3 +110,13 @@ func TestCommandAdapterPartial(t *testing.T) {
 		t.Fatalf("partial answer: %+v %v", got, err)
 	}
 }
+
+// An adapter written for v0.1.5 still reports automated review findings as ai_findings.
+func TestCommandPRsOldFindings(t *testing.T) {
+	argv, _ := script(t, `echo '[{"sub": "a", "repo": "team/svc", "number": 12, "url": "u", "state": "open", "ci": "ok", "ai_findings": 3},
+		{"repo": "team/svc", "number": 13, "url": "u2", "state": "open", "ci": "ok", "auto_review_findings": 2}]'`)
+	got, err := CommandPRs{Command{argv}}.Find(context.Background(), target)
+	if err != nil || len(got) != 2 || got[0].AutoReviewFindings != 3 || got[1].AutoReviewFindings != 2 || got[0].Source != "adapter" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

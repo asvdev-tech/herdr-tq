@@ -13,7 +13,7 @@ import (
 // SubState is what to show about a subtask: a short text and a tone (its color on the board).
 type SubState struct {
 	Text string `json:"text"`
-	Tone string `json:"tone"` // done | idle | blocked | working | unknown | stale
+	Tone string `json:"tone"` // done | idle | blocked | working | unknown | stale, or a request tone: broken | answer | ok
 }
 
 func subState(sv SubView, route model.Route) SubState {
@@ -23,7 +23,7 @@ func subState(sv SubView, route model.Route) SubState {
 	case sv.Status == model.SubCancelled:
 		return SubState{i18n.T("cancelled"), "idle"}
 	case sv.NeedsMe:
-		return SubState{model.LabelTitle("needs_me"), "blocked"}
+		return SubState{model.LabelTitle("needs_me"), string(sv.Tone)}
 	case sv.StartBlocked:
 		var open []string
 		for _, d := range sv.Deps {

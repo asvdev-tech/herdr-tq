@@ -134,11 +134,12 @@ const (
 	AdapterPRs      = "prs"
 	AdapterReleases = "releases"
 	AdapterImages   = "images"
+	AdapterNotices  = "notices" // what to show me that tq does not model: alerts, checks after a rollout
 	AdapterTracker  = "tracker" // title, status, ticket transitions
 	AdapterCILog    = "ci_log"  // summary of a failed CI build for the agent
 )
 
-var adapterKinds = []string{AdapterPRs, AdapterReleases, AdapterImages, AdapterTracker, AdapterCILog}
+var adapterKinds = []string{AdapterPRs, AdapterReleases, AdapterImages, AdapterNotices, AdapterTracker, AdapterCILog}
 
 type Config struct {
 	Watch Watch `toml:"watch"`

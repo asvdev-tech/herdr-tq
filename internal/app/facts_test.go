@@ -153,7 +153,7 @@ func TestAutoReviewRequest(t *testing.T) {
 	h := newHarness(t)
 	h.sub("PROJ-3", SubSpec{}).move("Review", "the watcher will find the PR")
 	pr := PRFact{Sub: "a", Repo: "PROJ/svc", Number: 5, State: "open", Head: "abc1234def000", CI: "ok",
-		AutoReviewDone: true, AutoReviewCommit: "0000000", AIFindings: 2}
+		AutoReviewDone: true, AutoReviewCommit: "0000000", AutoReviewFindings: 2}
 	h.prs("PROJ-3", pr)
 	if k := h.requests("PROJ-3"); len(k) != 0 {
 		t.Fatalf("a review of an old commit must not call me: %v", k)
@@ -289,5 +289,73 @@ func TestDropDep(t *testing.T) {
 	}
 	if _, err := a.UpdateSub(ctx, "PROJ-43", "c", SubPatch{DropAfter: []string{"a"}}); err == nil {
 		t.Fatal("removing a missing dependency is an error")
+	}
+}
+
+// A conflict and a request for changes call me once per head; an approval with a green build means ready.
+func TestPRConflictAndPeopleReview(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.sub("PROJ-40", SubSpec{}).move("Review", "the watcher will find the PR")
+	pr := PRFact{Sub: "a", Repo: "PROJ/svc", Number: 5, URL: "u", State: "open", Head: "h1", CI: "ok", Conflict: true, Review: "approved"}
+	h.prs("PROJ-40", pr)
+	if k := h.requests("PROJ-40"); !slices.Equal(k, []string{"conflict"}) {
+		t.Fatalf("a conflict blocks ready: %v", k)
+	}
+	pr.Conflict, pr.Head = false, "h2"
+	h.prs("PROJ-40", pr)
+	if k := h.requests("PROJ-40"); !slices.Equal(k, []string{"merge_ready"}) {
+		t.Fatalf("approved, green, no conflict: %v", k)
+	}
+	pr.Review, pr.Head = "changes", "h3"
+	h.prs("PROJ-40", pr)
+	v := h.show("PROJ-40")
+	if len(v.Requests) != 1 || v.Requests[0].Kind != "changes_requested" || v.Requests[0].Tone != "answer" || v.Tone != "answer" {
+		t.Fatalf("changes requested: %+v tone %q", v.Requests, v.Tone)
+	}
+	must(h.a.Resolve(h.ctx, v.Requests[0].ID, "seen"))(t)
+	h.prs("PROJ-40", pr)
+	if k := h.requests("PROJ-40"); len(k) != 0 {
+		t.Fatalf("a closed request for the same head came back: %v", k)
+	}
+}
+
+func TestReleaseFailed(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.sub("PROJ-41", SubSpec{})
+	s.move("Merged")
+	h.release("PROJ-41", ReleaseFact{Sub: "a", Failed: true, Version: "v7", Failure: "rolled back"})
+	v := h.show("PROJ-41")
+	if len(v.Requests) != 1 || v.Requests[0].Kind != "release_failed" || v.Tone != "broken" || s.view().Stage != "Merged" {
+		t.Fatalf("a failed release calls me and does not move: %+v %s", v.Requests, s.view().Stage)
+	}
+	h.release("PROJ-41", ReleaseFact{Sub: "a", Started: true, Version: "v8"})
+	if k := h.requests("PROJ-41"); slices.Contains(k, "release_failed") || s.view().Stage == "Merged" {
+		t.Fatalf("the next release starts: %v %s", k, s.view().Stage)
+	}
+}
+
+// Notices keep their key; a missing one closes only with the full list, a new tone is a new request.
+func TestNotices(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.sub("PROJ-42", SubSpec{})
+	alert := NoticeFact{Sub: "a", Key: "alert-1", Tone: "broken", Text: "5xx up"}
+	check := NoticeFact{Key: "check", Tone: "ok", Text: "smoke passed"}
+	h.notices("PROJ-42", true, alert, check)
+	h.notices("PROJ-42", true, alert, check)
+	v := h.show("PROJ-42")
+	if k := h.requests("PROJ-42"); !slices.Equal(k, []string{"notice_broken", "notice_ok"}) || v.Tone != "broken" || sub(t, h.a, "PROJ-42", "a").Tone != "broken" {
+		t.Fatalf("two notices once each: %v %q", k, v.Tone)
+	}
+	h.notices("PROJ-42", false, check)
+	if k := h.requests("PROJ-42"); len(k) != 2 {
+		t.Fatalf("a partial list closes nothing: %v", k)
+	}
+	alert.Tone = "answer"
+	h.notices("PROJ-42", true, alert)
+	if k := h.requests("PROJ-42"); !slices.Equal(k, []string{"notice_answer"}) {
+		t.Fatalf("new tone replaces the old one, the dropped notice closes: %v", k)
 	}
 }

@@ -132,6 +132,11 @@ func (h *harness) images(key string, facts ...ImageFact) {
 	must0(h.w.ApplyImages(h.ctx, h.taskID(key), facts))(h)
 }
 
+func (h *harness) notices(key string, complete bool, facts ...NoticeFact) {
+	h.Helper()
+	must0(h.w.ApplyNotices(h.ctx, h.taskID(key), facts, complete))(h)
+}
+
 // watch runs the watcher's agent pass.
 func (h *harness) watch() {
 	h.Helper()

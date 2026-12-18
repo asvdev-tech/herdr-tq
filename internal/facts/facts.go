@@ -28,10 +28,12 @@ type PRFact struct {
 	OpenThreads int    `json:"open_threads"`
 	Source      string `json:"source,omitempty"` // tracker | branch | manual | agent | adapter
 
-	AutoReviewDone   bool    `json:"auto_review_done,omitempty"`
-	AutoReviewCommit string  `json:"auto_review_commit,omitempty"` // short SHA the automated review looked at
-	AIFindings       int     `json:"ai_findings,omitempty"`
-	FailedBuilds     []Build `json:"failed_builds,omitempty"` // failed CI builds for head
+	AutoReviewDone     bool    `json:"auto_review_done,omitempty"`
+	AutoReviewCommit   string  `json:"auto_review_commit,omitempty"` // short SHA the automated review looked at
+	AutoReviewFindings int     `json:"auto_review_findings,omitempty"`
+	FailedBuilds       []Build `json:"failed_builds,omitempty"` // failed CI builds for head
+	Conflict           bool    `json:"conflict,omitempty"`      // conflicts with the target branch
+	Review             string  `json:"review,omitempty"`        // people's verdict on head: approved | changes | ""
 	// MergeCommit is how the PR landed in the default branch (merge or squash); empty — the source does not know.
 	MergeCommit string `json:"merge_commit,omitempty"`
 }
@@ -73,6 +75,17 @@ type ReleaseFact struct {
 	Deployed   bool      `json:"deployed"`
 	Version    string    `json:"version,omitempty"`
 	DeployedAt time.Time `json:"deployed_at,omitzero"`
+	Failed     bool      `json:"failed,omitempty"` // the rollout failed or was rolled back
+	Failure    string    `json:"failure,omitempty"`
+}
+
+// NoticeFact is what the adapter wants me to see that tq does not model itself. The adapter reports all
+// current notices each pass: one it stops reporting is closed.
+type NoticeFact struct {
+	Sub  string     `json:"sub,omitempty"`
+	Key  string     `json:"key"` // a key once shown never opens a request again
+	Tone model.Tone `json:"tone"`
+	Text string     `json:"text"`
 }
 
 // ImageFact: images from the subtask's merged PRs and which are not in the registry yet.

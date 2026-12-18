@@ -120,7 +120,7 @@ func resumes(argv []string, id string) bool {
 // autoReview is a PR of subtask "a" with a finished automated review of head.
 func autoReview(head string, findings int) PRFact {
 	return PRFact{Sub: "a", Repo: "PROJ/x", Number: 3, URL: "u", State: "open", Head: head + "ff", CI: "ok",
-		AutoReviewDone: true, AutoReviewCommit: head, AIFindings: findings}
+		AutoReviewDone: true, AutoReviewCommit: head, AutoReviewFindings: findings}
 }
 
 func failedCI(head string) PRFact {
@@ -875,7 +875,7 @@ func TestCIAndReviewWakeClosedAuthorOnce(t *testing.T) {
 	_, dev := h.inReview("PROJ-66")
 	must0(h.fx.Close(h.ctx, dev.Terminal))(t)
 	f := failedCI("abc1234")
-	f.AutoReviewDone, f.AutoReviewCommit, f.AIFindings = true, "abc1234", 1
+	f.AutoReviewDone, f.AutoReviewCommit, f.AutoReviewFindings = true, "abc1234", 1
 	h.prs("PROJ-66", f)
 	if n, _ := h.started(); n != 2 {
 		t.Fatalf("the author restarts once: runs %d", n)
@@ -920,5 +920,55 @@ func TestSkillAddons(t *testing.T) {
 	want := "work by the skill `tq` (section `references/dev.md`) and its addons `company-dev`, `my-dev` (load them too; where they differ from it, the addons win)"
 	if !strings.Contains(brief, want) || strings.Contains(brief, "personal-dev") || strings.Contains(brief, "`other`") {
 		t.Fatalf("brief without addons or with foreign ones:\n%s", brief)
+	}
+}
+
+// One run waits for me again after I answered: each wait calls me, a wait I closed myself does not come back.
+func TestAgentWaitsAgainInSameRun(t *testing.T) {
+	t.Parallel()
+	fx := &stateExec{}
+	h := newHarness(t, fx)
+	h.inDev("PROJ-23", SubSpec{Skip: []string{"Research"}}).start()
+	first := time.Now().Add(-10 * time.Minute)
+	fx.state = agents.State{Live: true, State: "idle", Since: first}
+	h.watch()
+	fx.state = agents.State{Live: true, State: "working", Since: first.Add(time.Minute)}
+	h.watch()
+	if k := h.requests("PROJ-23"); len(k) != 0 {
+		t.Fatalf("the agent works again: %v", k)
+	}
+	fx.state = agents.State{Live: true, State: "idle", Since: first.Add(5 * time.Minute)}
+	h.watch()
+	v := h.show("PROJ-23")
+	if len(v.Requests) != 1 || v.Requests[0].Kind != "agent_blocked" {
+		t.Fatalf("the second wait calls me too: %+v", v.Requests)
+	}
+	must(h.a.Resolve(h.ctx, v.Requests[0].ID, "later"))(t)
+	h.watch()
+	if k := h.requests("PROJ-23"); len(k) != 0 {
+		t.Fatalf("the wait I closed came back: %v", k)
+	}
+}
+
+// The watcher may miss the short work between a confirmed dialog and the next wait: the dialog request goes
+// stale and the wait for an answer replaces it.
+func TestDialogRequestGoesWhenAgentWaitsForAnswer(t *testing.T) {
+	t.Parallel()
+	fx := &stateExec{}
+	h := newHarness(t, fx)
+	h.inDev("PROJ-24", SubSpec{Skip: []string{"Research"}}).start()
+	at := time.Now().Add(-10 * time.Minute)
+	fx.state = agents.State{Live: true, State: "blocked", Kind: "permission", Msg: "run go test", Since: at}
+	h.watch()
+	fx.state = agents.State{Live: true, State: "idle", Since: at.Add(time.Minute)}
+	h.watch()
+	v := h.show("PROJ-24")
+	if len(v.Requests) != 1 || !strings.Contains(v.Requests[0].Text, "waiting for your answer") {
+		t.Fatalf("one request, about the answer: %+v", v.Requests)
+	}
+	fx.state = agents.State{Live: false}
+	h.watch()
+	if k := h.requests("PROJ-24"); !slices.Equal(k, []string{"stalled"}) {
+		t.Fatalf("an exited agent waits for nothing: %v", k)
 	}
 }

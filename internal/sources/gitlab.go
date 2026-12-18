@@ -109,6 +109,8 @@ func (g *GitLab) mr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		SHA          string `json:"sha"`
 		MergeCommit  string `json:"merge_commit_sha"`
 		SquashCommit string `json:"squash_commit_sha"`
+		HasConflicts bool   `json:"has_conflicts"`
+		MergeStatus  string `json:"detailed_merge_status"`
 		Pipeline     *struct {
 			ID     int    `json:"id"`
 			Status string `json:"status"`
@@ -146,6 +148,19 @@ func (g *GitLab) mr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 	}
 	if f.State != "open" {
 		return f, nil
+	}
+	f.Conflict = mr.HasConflicts
+	var approvals struct {
+		ApprovedBy []struct{} `json:"approved_by"`
+	}
+	if err := g.get(ctx, base+"/approvals", &approvals); err != nil {
+		return f, err
+	}
+	switch {
+	case mr.MergeStatus == "requested_changes":
+		f.Review = "changes"
+	case len(approvals.ApprovedBy) > 0:
+		f.Review = "approved"
 	}
 	var discussions []struct {
 		Notes []struct {

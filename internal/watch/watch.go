@@ -24,6 +24,10 @@ type ImageSource interface {
 	Find(ctx context.Context, t facts.WatchTarget) ([]facts.ImageFact, error)
 }
 
+type NoticeSource interface {
+	Find(ctx context.Context, t facts.WatchTarget) ([]facts.NoticeFact, error)
+}
+
 type ReleaseSource interface {
 	Reset()
 	Find(ctx context.Context, t facts.WatchTarget) ([]facts.ReleaseFact, error)
@@ -43,6 +47,7 @@ type Watcher struct {
 	PRs      PRSource
 	Releases ReleaseSource
 	Images   ImageSource
+	Notices  NoticeSource
 	DataDir  string
 	Now      func() time.Time
 	// PRs are polled no more often than PRsEvery (hosting rate limits); Force — a manual pass polls everything.
@@ -101,6 +106,9 @@ func (w *Watcher) Once(ctx context.Context) (Status, error) {
 				st.Errors = append(st.Errors, i18n.T("%s: release: %v", t.Key, err))
 			}
 		}
+	}
+	for _, err := range w.notices(ctx) {
+		st.Errors = append(st.Errors, err.Error())
 	}
 	if err := w.App.RemindRelease(ctx, w.ReleaseTimeout); err != nil {
 		st.Errors = append(st.Errors, i18n.T("release or image reminder: %v", err))
@@ -182,6 +190,29 @@ func lock(path string) (func(), error) {
 		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
 	}, nil
+}
+
+// notices go every pass, like releases: an alert should not wait for the infrequent PR step.
+func (w *Watcher) notices(ctx context.Context) []error {
+	if w.Notices == nil {
+		return nil
+	}
+	targets, err := w.App.WatchTargets(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	var errs []error
+	for _, t := range targets {
+		facts, err := w.Notices.Find(ctx, t)
+		// After an error the list may be incomplete: then a notice missing from it is not closed.
+		if aerr := w.App.ApplyNotices(ctx, t.TaskID, facts, err == nil); aerr != nil {
+			err = errors.Join(err, aerr)
+		}
+		if err != nil {
+			errs = append(errs, i18n.Errorf("%s: notices: %w", t.Key, err))
+		}
+	}
+	return errs
 }
 
 // images: an error in one task does not stop checking the others.

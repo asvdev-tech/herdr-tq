@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.asvdev.tech/herdr-tq/internal/facts"
 	"go.asvdev.tech/herdr-tq/internal/i18n"
+	"go.asvdev.tech/herdr-tq/internal/model"
 	"go.asvdev.tech/herdr-tq/internal/xexec"
 )
 
@@ -67,14 +69,23 @@ func kept(err error) (usable bool, _ error) {
 
 type CommandPRs struct{ Command }
 
+// prAnswer: adapters written for v0.1.5 send the findings as ai_findings.
+type prAnswer struct {
+	facts.PRFact
+	OldFindings int `json:"ai_findings"`
+}
+
 func (c CommandPRs) Find(ctx context.Context, t facts.WatchTarget) ([]facts.PRFact, error) {
-	var fs []facts.PRFact
-	usable, err := kept(c.call(ctx, t, &fs))
+	var answer []prAnswer
+	usable, err := kept(c.call(ctx, t, &answer))
 	if !usable {
 		return nil, err
 	}
-	for i := range fs {
+	fs := make([]facts.PRFact, len(answer))
+	for i, a := range answer {
+		fs[i] = a.PRFact
 		fs[i].Source = cmp.Or(fs[i].Source, "adapter")
+		fs[i].AutoReviewFindings = cmp.Or(fs[i].AutoReviewFindings, a.OldFindings)
 	}
 	if cerr := CheckPRs(t, fs); cerr != nil {
 		return nil, cerr
@@ -93,6 +104,20 @@ func (c CommandReleases) Find(ctx context.Context, t facts.WatchTarget) ([]facts
 		return nil, err
 	}
 	if cerr := CheckReleases(t, fs); cerr != nil {
+		return nil, cerr
+	}
+	return fs, err
+}
+
+type CommandNotices struct{ Command }
+
+func (c CommandNotices) Find(ctx context.Context, t facts.WatchTarget) ([]facts.NoticeFact, error) {
+	var fs []facts.NoticeFact
+	usable, err := kept(c.call(ctx, t, &fs))
+	if !usable {
+		return nil, err
+	}
+	if cerr := CheckNotices(t, fs); cerr != nil {
 		return nil, cerr
 	}
 	return fs, err
@@ -124,6 +149,8 @@ func CheckPRs(t facts.WatchTarget, fs []facts.PRFact) error {
 			return i18n.Errorf("PR %s: state %q — expected open, merged or declined", f.URL, f.State)
 		case !slices.Contains([]string{"ok", "failed", "running", "none"}, f.CI):
 			return i18n.Errorf("PR %s: ci %q — expected ok, failed, running or none", f.URL, f.CI)
+		case !slices.Contains([]string{"", "approved", "changes"}, f.Review):
+			return i18n.Errorf("PR %s: review %q — expected approved, changes or empty", f.URL, f.Review)
 		}
 	}
 	return nil
@@ -136,6 +163,8 @@ func CheckReleases(t facts.WatchTarget, fs []facts.ReleaseFact) error {
 			return i18n.Errorf("release: no subtask %q", f.Sub)
 		case f.Deployed && !f.Started:
 			return i18n.Errorf("release %s: deployed but not started", f.Sub)
+		case f.Deployed && f.Failed:
+			return i18n.Errorf("release %s: both deployed and failed", f.Sub)
 		}
 	}
 	return nil
@@ -150,6 +179,20 @@ func CheckImages(t facts.WatchTarget, fs []facts.ImageFact) error {
 			if !slices.Contains(f.Images, m) {
 				return i18n.Errorf("images %s: %s is not among images", f.Sub, m)
 			}
+		}
+	}
+	return nil
+}
+
+func CheckNotices(t facts.WatchTarget, fs []facts.NoticeFact) error {
+	for _, f := range fs {
+		switch _, known := model.NoticeKind(f.Tone); {
+		case f.Sub != "" && !hasSub(t, f.Sub):
+			return i18n.Errorf("notice %s: no subtask %q", f.Key, f.Sub)
+		case f.Key == "" || strings.TrimSpace(f.Text) == "":
+			return i18n.Errorf("notice without key or text: %+v", f)
+		case !known:
+			return i18n.Errorf("notice %s: tone %q — expected broken, answer or ok", f.Key, f.Tone)
 		}
 	}
 	return nil

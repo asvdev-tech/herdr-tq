@@ -63,8 +63,14 @@ now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 old=$(date -u -v-9d +%Y-%m-%dT%H:%M:%SZ)
 sqlite3 "$db" <<SQL
 INSERT INTO requests (task_id, sub_id, kind, text, created_at)
-  SELECT t.id, s.id, 'comments', 'Two new comments in PR #17', '$now'
+  SELECT t.id, s.id, 'changes_requested', 'Reviewers asked for changes: frontend #17', '$now'
   FROM tasks t JOIN subtasks s ON s.task_id = t.id WHERE t.ticket = 'PROJ-500' AND s.suffix = 'client';
+INSERT INTO requests (task_id, sub_id, kind, text, created_at)
+  SELECT t.id, s.id, 'conflict', 'PR conflicts with the target branch: worker #9', '$now'
+  FROM tasks t JOIN subtasks s ON s.task_id = t.id WHERE t.ticket = 'PROJ-470' AND s.suffix = 'schema';
+INSERT INTO requests (task_id, sub_id, kind, text, created_at)
+  SELECT t.id, s.id, 'result', 'Look at the result: misses are 4%, a cache will not pay off', '$now'
+  FROM tasks t JOIN subtasks s ON s.task_id = t.id WHERE t.ticket = 'PROJ-530' AND s.suffix = 'misses';
 INSERT INTO prs (task_id, sub_id, repo, number, url, state, head, ci, open_threads, source, seen_at)
   SELECT t.id, s.id, 'frontend', 17, 'https://example.invalid/pr/17', 'open', 'abc123', 'ok', 2, 'branch', '$now'
   FROM tasks t JOIN subtasks s ON s.task_id = t.id WHERE t.ticket = 'PROJ-500' AND s.suffix = 'client';

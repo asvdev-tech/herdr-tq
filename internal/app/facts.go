@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -21,6 +22,7 @@ type (
 	ReleaseFact = facts.ReleaseFact
 	Build       = facts.Build
 	ImageFact   = facts.ImageFact
+	NoticeFact  = facts.NoticeFact
 )
 
 func (a *App) WatchTargets(ctx context.Context) ([]WatchTarget, error) {
@@ -167,6 +169,9 @@ func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error 
 			if err != nil {
 				return err
 			}
+			if err := a.prProblems(tx, t, s, facts); err != nil {
+				return err
+			}
 			if w, ok := w.join(ci); ok {
 				wakes = append(wakes, w)
 			}
@@ -244,24 +249,29 @@ func reviewedHead(f PRFact) bool {
 }
 
 // autoReview: the automated review of head is done. Findings wake the subtask agent (or request me if none); no
-// findings and a green build mean "ready to merge". A request I closed for the same head is not repeated.
+// findings or a people's approval, a green build and no conflict mean "ready to merge". A request I closed for
+// the same head is not repeated.
 func (a *App) autoReview(tx *store.Tx, t store.Task, s store.Subtask, facts []PRFact, live map[string]bool) (wake, error) {
 	var findings, ready []string
-	heads := ""
+	heads, readyHeads := "", ""
 	for _, f := range facts {
-		if f.Sub != s.Suffix || f.State != "open" || !reviewedHead(f) {
+		if f.Sub != s.Suffix || f.State != "open" {
 			continue
 		}
-		heads += f.Head
+		reviewed := reviewedHead(f)
+		if reviewed {
+			heads += f.Head
+		}
 		switch {
-		case f.AIFindings > 0:
-			findings = append(findings, fmt.Sprintf("%s #%d (%s): %d", f.Repo, f.Number, f.URL, f.AIFindings))
-		case f.CI == "ok":
+		case reviewed && f.AutoReviewFindings > 0:
+			findings = append(findings, fmt.Sprintf("%s #%d (%s): %d", f.Repo, f.Number, f.URL, f.AutoReviewFindings))
+		case f.CI == "ok" && !f.Conflict && f.Review != "changes" && (reviewed || f.Review == "approved"):
 			ready = append(ready, fmt.Sprintf("%s #%d", f.Repo, f.Number))
+			readyHeads += f.Head
 		}
 	}
 	if len(ready) > 0 && len(findings) == 0 {
-		if _, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqMergeReady, i18n.T("Automated review has no comments and the build passed — ready to merge: %s", strings.Join(ready, ", ")), "ready"+heads); err != nil {
+		if _, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqMergeReady, i18n.T("Review passed and the build is green — ready to merge: %s", strings.Join(ready, ", ")), "ready"+readyHeads); err != nil {
 			return wake{}, err
 		}
 	} else if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqMergeReady); err != nil {
@@ -278,6 +288,40 @@ func (a *App) autoReview(tx *store.Tx, t store.Task, s store.Subtask, facts []PR
 		return wake{}, err
 	}
 	return a.wakeAuthor(tx, t, s, live, model.ReqAutoReview, reviewText(a.skillRef(t.Profile, skill), findings), nil)
+}
+
+// prProblems: a conflict with the target branch or people asking for changes — a request to me, once per head.
+func (a *App) prProblems(tx *store.Tx, t store.Task, s store.Subtask, facts []PRFact) error {
+	checks := []struct {
+		kind model.RequestKind
+		text func(prs string) string
+		hit  func(PRFact) bool
+	}{
+		{model.ReqConflict, func(prs string) string { return i18n.T("PR conflicts with the target branch: %s", prs) },
+			func(f PRFact) bool { return f.Conflict }},
+		{model.ReqChanges, func(prs string) string { return i18n.T("Reviewers asked for changes: %s", prs) },
+			func(f PRFact) bool { return f.Review == "changes" }},
+	}
+	for _, c := range checks {
+		var prs []string
+		heads := ""
+		for _, f := range facts {
+			if f.Sub == s.Suffix && f.State == "open" && c.hit(f) {
+				prs = append(prs, fmt.Sprintf("%s #%d (%s)", f.Repo, f.Number, f.URL))
+				heads += f.Head
+			}
+		}
+		if len(prs) == 0 {
+			if _, err := tx.CloseRequests(t.ID, &s.ID, c.kind); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.OpenRequestOnce(t.ID, &s.ID, c.kind, c.text(strings.Join(prs, ", ")), string(c.kind)+heads); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // wakeAuthor wakes whoever wrote the code (it remembers why) and closes the kind request. A closed tab is
@@ -352,6 +396,17 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 		}
 		s, err := tx.SubBySuffix(t.ID, f.Sub)
 		if err != nil {
+			return err
+		}
+		if f.Failed {
+			text := i18n.T("Release failed: %s", cmp.Or(f.Failure, i18n.T("the adapter gave no reason")))
+			created, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqReleaseFail, text, "failed:"+f.Version)
+			if err != nil || !created {
+				return err
+			}
+			return tx.AddEvent(t.ID, &s.ID, a.Actor, "release.failed", payload(map[string]any{"version": f.Version, "failure": f.Failure}))
+		}
+		if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqReleaseFail); err != nil {
 			return err
 		}
 		route := a.cfg.Routes[s.Route]
@@ -504,6 +559,41 @@ func (a *App) terminalLive(ctx context.Context, term string) bool {
 func reviewText(skill string, findings []string) string {
 	return i18n.T("Automated review finished with comments: %s. Sort them out with the skill %s: what to fix, what not and why — and ask me here before fixing.",
 		strings.Join(findings, "; "), skill)
+}
+
+// ApplyNotices opens a request for each new notice and, given the full list, closes those no longer reported.
+// The key includes the tone: a notice that changed tone is a new request.
+func (a *App) ApplyNotices(ctx context.Context, taskID int64, notices []NoticeFact, complete bool) error {
+	if len(notices) == 0 && !complete {
+		return nil
+	}
+	return a.store.Write(ctx, func(tx *store.Tx) error {
+		t, err := tx.TaskByID(taskID)
+		if err != nil {
+			return err
+		}
+		var keep []string
+		for _, n := range notices {
+			kind, _ := model.NoticeKind(n.Tone)
+			var subID *int64
+			if n.Sub != "" {
+				s, err := tx.SubBySuffix(t.ID, n.Sub)
+				if err != nil {
+					return err
+				}
+				subID = &s.ID
+			}
+			dedupe := "notice:" + string(n.Tone) + ":" + n.Key
+			keep = append(keep, dedupe)
+			if _, err := tx.OpenKeyedRequest(t.ID, subID, kind, n.Text, dedupe); err != nil {
+				return err
+			}
+		}
+		if !complete {
+			return nil
+		}
+		return tx.CloseRequestsExcept(t.ID, nil, []model.RequestKind{model.ReqNoticeBroken, model.ReqNoticeAnswer, model.ReqNoticeOK}, keep)
+	})
 }
 
 // ApplyImages: once all subtask images are published it moves on; if the PRs have no images, I am called.

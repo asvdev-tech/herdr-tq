@@ -59,7 +59,7 @@ func main() {
 		}
 		json.NewEncoder(os.Stdout).Encode(out)
 	default:
-		fail("the sample only does releases; prs and images follow the same pattern")
+		fail("the sample only does releases; prs, images and notices follow the same pattern")
 	}
 }
 

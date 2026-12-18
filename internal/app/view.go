@@ -47,7 +47,8 @@ type SubView struct {
 	StartBlocked   bool                `json:"start_blocked"`
 	PRs            []store.PR          `json:"prs"`
 	NeedsMe        bool                `json:"needs_me"`
-	Asks           []model.RequestKind `json:"asks"` // kinds of open requests to me on the subtask
+	Asks           []model.RequestKind `json:"asks"`           // kinds of open requests to me on the subtask
+	Tone           model.Tone          `json:"tone,omitempty"` // the worst tone of those requests
 	CheckText      string              `json:"check_text"`
 	Note           string              `json:"note,omitempty"`
 	CheckTemplate  string              `json:"check_template,omitempty"`
@@ -89,6 +90,7 @@ type TaskView struct {
 	PauseReason    string           `json:"pause_reason,omitempty"`
 	LastActivity   time.Time        `json:"last_activity"`
 	Labels         model.Labels     `json:"labels"`
+	Tone           model.Tone       `json:"tone,omitempty"` // the worst tone of open requests to me
 	Subtasks       []SubView        `json:"subtasks"`
 	Checklist      []CheckView      `json:"checklist"`
 	Requests       []store.Request  `json:"requests"`
@@ -202,6 +204,7 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 			if r.Sub == s.Suffix {
 				sv.NeedsMe = true
 				sv.Asks = append(sv.Asks, r.Kind)
+				sv.Tone = model.Worse(sv.Tone, r.Tone)
 			}
 		}
 		if st, ok := a.cfg.Routes[s.Route].Stage(s.Stage); ok {
@@ -226,6 +229,9 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 		in.Checklist = append(in.Checklist, model.ChecklistItem{Text: c.Text, Done: c.Done, PromotedTo: c.PromotedTo})
 	}
 	v.Labels = model.ComputeLabels(in, a.store.Now(), a.cfg.StaleAfter.Duration)
+	for _, r := range requests {
+		v.Tone = model.Worse(v.Tone, r.Tone)
+	}
 	return v, nil
 }
 

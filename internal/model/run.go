@@ -89,7 +89,60 @@ const (
 	ReqDepViolated  RequestKind = "dep_violated"
 	ReqTicket       RequestKind = "ticket"
 	ReqNoImage      RequestKind = "no_image"
+	ReqConflict     RequestKind = "conflict"          // the PR conflicts with its target branch
+	ReqChanges      RequestKind = "changes_requested" // a reviewer asked for changes
+	ReqReleaseFail  RequestKind = "release_failed"
+	// An adapter notice (adapter kind notices) carries its tone in the kind, as tone follows the kind.
+	ReqNoticeBroken RequestKind = "notice_broken"
+	ReqNoticeAnswer RequestKind = "notice_answer"
+	ReqNoticeOK     RequestKind = "notice_ok"
 )
+
+// Tone is how a request to me looks on the board: something broke, an answer is needed, or all is well.
+type Tone string
+
+const (
+	ToneBroken Tone = "broken"
+	ToneAnswer Tone = "answer"
+	ToneOK     Tone = "ok"
+)
+
+var tones = map[RequestKind]Tone{
+	ReqFailure: ToneBroken, ReqDegradation: ToneBroken, ReqCIFailed: ToneBroken, ReqStalled: ToneBroken,
+	ReqDepViolated: ToneBroken, ReqNoImage: ToneBroken, ReqReleaseLate: ToneBroken, ReqTicket: ToneBroken,
+	ReqConflict: ToneBroken, ReqReleaseFail: ToneBroken, ReqNoticeBroken: ToneBroken,
+	ReqResult: ToneOK, ReqMergeReady: ToneOK, ReqCheckMe: ToneOK, ReqNoticeOK: ToneOK,
+}
+
+// Tone of the kind; a kind without one needs an answer.
+func (k RequestKind) Tone() Tone {
+	if t, ok := tones[k]; ok {
+		return t
+	}
+	return ToneAnswer
+}
+
+// NoticeKind is the request kind of an adapter notice with tone t; ok — the tone is known.
+func NoticeKind(t Tone) (k RequestKind, ok bool) {
+	switch t {
+	case ToneBroken:
+		return ReqNoticeBroken, true
+	case ToneAnswer:
+		return ReqNoticeAnswer, true
+	case ToneOK:
+		return ReqNoticeOK, true
+	}
+	return "", false
+}
+
+// Worse of two tones; "" is no request at all.
+func Worse(a, b Tone) Tone {
+	rank := map[Tone]int{"": 0, ToneOK: 1, ToneAnswer: 2, ToneBroken: 3}
+	if rank[b] > rank[a] {
+		return b
+	}
+	return a
+}
 
 // AgentActor is the actor recorded for actions of the agent of run runID.
 func AgentActor(runID int64) string { return "agent:" + strconv.FormatInt(runID, 10) }

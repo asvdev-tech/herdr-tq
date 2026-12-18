@@ -20,8 +20,8 @@ No key — no source. `tq setup` never adds keys to this section. Facts move a s
 stage: `handler = "watch"` with an `until` (`prs_merged`, `release_started`, `image_published`,
 `chart_updated`, `artifact_published`).
 
-Kinds: `prs`, `releases`, `images` (watcher facts), `tracker` (task tracker), `ci_log` (failed-build
-digest for agents).
+Kinds: `prs`, `releases`, `images`, `notices` (watcher facts), `tracker` (task tracker), `ci_log`
+(failed-build digest for agents).
 
 ## Built-in adapters
 
@@ -33,9 +33,10 @@ digest for agents).
 
 `gitlab` and `github` find a subtask's MRs/PRs by link (`tq link pr`) and by the subtask branch in the
 repository of its clone, when origin is on that server. They report state, CI and failed jobs,
-unresolved threads and the landed commit. `github-deployments` counts a deployment to the environment
-(Actions with `environment:`) as the release when its commit contains the landed commit of the PR or the
-commit pushed by a `push` stage.
+unresolved threads, conflicts, the reviewers' verdict and the landed commit. `github-deployments` counts
+a deployment to the environment (Actions with `environment:`) as the release when its commit contains
+the landed commit of the PR or the commit pushed by a `push` stage; if only failed deployments contain
+it, the release failed.
 
 tq stores no tokens: built-ins rely on their CLI's login, external adapters handle auth themselves.
 
@@ -79,11 +80,21 @@ Task on stdin:
 ```json
 [{"sub": "api", "repo": "team/svc", "number": 12, "url": "https://…", "state": "open",
   "head": "abc1234…", "ci": "failed", "open_threads": 2, "merge_commit": "",
-  "failed_builds": [{"name": "test", "url": "https://…"}]}]
+  "failed_builds": [{"name": "test", "url": "https://…"}],
+  "conflict": false, "review": "changes",
+  "auto_review_done": true, "auto_review_commit": "abc1234", "auto_review_findings": 1}]
 ```
 
 `state`: open | merged | declined. `ci`: ok | failed | running | none. `sub` may be empty if the PR is
-not tied to a subtask.
+not tied to a subtask. Optional:
+
+- `conflict` — the PR conflicts with its target branch;
+- `review` — people's verdict on the current head: `approved`, `changes`, or empty when there is none;
+- `auto_review_*` — an automated reviewer (a bot) has looked at `auto_review_commit` and left
+  `auto_review_findings` comments.
+
+A conflict or `changes` calls the person; an approval or a clean automated review with a green build and
+no conflict means "ready to merge".
 
 `releases` answer — per subtask whose code has landed (PR or push):
 
@@ -91,11 +102,26 @@ not tied to a subtask.
 [{"sub": "api", "started": true, "deployed": true, "version": "v42", "deployed_at": "2026-12-16T12:03:10Z"}]
 ```
 
+A rollout that failed or was rolled back: `{"sub": "api", "failed": true, "version": "v42", "failure":
+"rolled back: health check"}` — the person is called right away, without waiting for the release timeout.
+
 `images` answer:
 
 ```json
 [{"sub": "api", "images": ["team/base:1.2"], "missing": []}]
 ```
+
+`notices` answer — anything the person should see that tq does not model itself: alerts, checks after
+a rollout, a security scan. The adapter decides the tone, which is the color on the board: `broken`
+(something broke), `answer` (a decision is needed), `ok` (all is well, the person decides what next).
+
+```json
+[{"sub": "api", "key": "alert-5xx-2026-12-18T10:00", "tone": "broken", "text": "5xx rate above 1% since the rollout"}]
+```
+
+Report all current notices every pass: one no longer reported is closed. A `key` is shown once: closed
+by the person or no longer reported, it does not come back, so put the occurrence (time, version) into
+it. On exit code `3` nothing is closed, as the list may be incomplete.
 
 Two kinds are request/response objects rather than watcher facts:
 
@@ -107,8 +133,9 @@ Two kinds are request/response objects rather than watcher facts:
   (`false` — the ticket is already in that status).
 - `ci_log`: `{"url": "<build URL>"}` → `{"digest": "…"}` — failed step and log lines before the error.
 
-tq validates every answer against the contract: a fact for an unknown subtask, a state or CI outside the
-lists, `deployed` without `started` — and the answer is rejected with an error.
+tq validates every answer against the contract: a fact for an unknown subtask, a state, CI, review or
+tone outside the lists, `deployed` without `started` or together with `failed` — and the answer is
+rejected with an error.
 
 ## Writing one
 

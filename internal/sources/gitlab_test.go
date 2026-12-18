@@ -31,7 +31,8 @@ func TestGitLabFindsMRs(t *testing.T) {
 	g := fakeGitLab(t, map[string]string{
 		"projects/team%2Fsub%2Fsvc/merge_requests?state=all&source_branch=PROJ-1-a": `[{"iid": 7}]`,
 		"projects/team%2Fsub%2Fsvc/merge_requests/7": `{"web_url": "https://gitlab.example.com/team/sub/svc/-/merge_requests/7",
-			"state": "opened", "sha": "aaa", "head_pipeline": {"id": 55, "status": "failed"}}`,
+			"state": "opened", "sha": "aaa", "head_pipeline": {"id": 55, "status": "failed"}, "has_conflicts": true}`,
+		"projects/team%2Fsub%2Fsvc/merge_requests/7/approvals":       `{"approved_by": [{"user": {"username": "r"}}]}`,
 		"projects/team%2Fsub%2Fsvc/pipelines/55/jobs?scope[]=failed": `[{"name": "test", "web_url": "https://gitlab.example.com/j/1"}]`,
 		"projects/team%2Fsub%2Fsvc/merge_requests/7/discussions?per_page=100": `[
 			{"notes": [{"resolvable": true, "resolved": false}]}, {"notes": [{"resolvable": true, "resolved": true}]},
@@ -52,7 +53,8 @@ func TestGitLabFindsMRs(t *testing.T) {
 	}
 	a, b := got[0], got[1]
 	if a.Sub != "a" || a.Repo != "team/sub/svc" || a.Number != 7 || a.State != "open" || a.CI != "failed" || a.OpenThreads != 1 ||
-		!slices.Equal(a.FailedBuilds, []facts.Build{{Name: "test", URL: "https://gitlab.example.com/j/1"}}) || a.Source != "branch" {
+		!slices.Equal(a.FailedBuilds, []facts.Build{{Name: "test", URL: "https://gitlab.example.com/j/1"}}) || a.Source != "branch" ||
+		!a.Conflict || a.Review != "approved" {
 		t.Errorf("MR by branch: %+v", a)
 	}
 	if b.Sub != "b" || b.State != "merged" || b.MergeCommit != "ccc" || b.CI != "none" || b.Source != "agent" {

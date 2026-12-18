@@ -114,7 +114,7 @@ func (m *pipelineModel) step() {
 			State: pick(m, []string{"open", "open", "merged"}), Head: pick(m, []string{"aaa1111", "bbb2222"}),
 			CI: pick(m, []string{"ok", "failed", "running"})}
 		if m.rnd.IntN(2) == 0 {
-			f.AutoReviewDone, f.AutoReviewCommit, f.AIFindings = true, f.Head, m.rnd.IntN(3)
+			f.AutoReviewDone, f.AutoReviewCommit, f.AutoReviewFindings = true, f.Head, m.rnd.IntN(3)
 		}
 		if f.CI == "failed" {
 			f.FailedBuilds = []Build{{Name: "x / test", URL: "https://ci.example.com/b/1"}}

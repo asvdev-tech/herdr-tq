@@ -31,8 +31,9 @@ func TestGitHubPRs(t *testing.T) {
 			{"name": "lint", "status": "completed", "conclusion": "success"},
 			{"name": "test", "status": "completed", "conclusion": "failure", "html_url": "https://github.com/o/svc/runs/1"},
 			{"name": "e2e", "status": "in_progress"}]}`,
-		"graphql":             `{"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [{"isResolved": false}, {"isResolved": true}]}}}}}`,
-		"repos/o/lib/pulls/9": `{"html_url": "https://github.com/o/lib/pull/9", "state": "closed", "merged": true, "merge_commit_sha": "mmm", "head": {"sha": "bbb"}}`,
+		"graphql": `{"data": {"repository": {"pullRequest": {"mergeable": "CONFLICTING", "reviewDecision": "CHANGES_REQUESTED",
+			"reviewThreads": {"nodes": [{"isResolved": false}, {"isResolved": true}]}}}}}`,
+		"repos/o/lib/pulls/9":                             `{"html_url": "https://github.com/o/lib/pull/9", "state": "closed", "merged": true, "merge_commit_sha": "mmm", "head": {"sha": "bbb"}}`,
 		"repos/o/lib/commits/bbb/check-runs?per_page=100": `{"check_runs": [{"name": "test", "status": "completed", "conclusion": "success"}]}`,
 	})}
 	target := facts.WatchTarget{Subs: []facts.WatchSub{{Suffix: "a", Branch: "PROJ-1-a", Clone: "/c/svc",
@@ -45,7 +46,8 @@ func TestGitHubPRs(t *testing.T) {
 	if lib.State != "merged" || lib.MergeCommit != "mmm" || lib.CI != "ok" || lib.Source != "agent" {
 		t.Errorf("merged, by link: %+v", lib)
 	}
-	if svc.State != "open" || svc.CI != "failed" || len(svc.FailedBuilds) != 1 || svc.FailedBuilds[0].Name != "test" || svc.OpenThreads != 1 {
+	if svc.State != "open" || svc.CI != "failed" || len(svc.FailedBuilds) != 1 || svc.FailedBuilds[0].Name != "test" || svc.OpenThreads != 1 ||
+		!svc.Conflict || svc.Review != "changes" {
 		t.Errorf("open, by branch: %+v", svc)
 	}
 }
@@ -71,5 +73,27 @@ func TestGitHubDeployments(t *testing.T) {
 	sub.Commits = []facts.Commit{{Repo: "git@github.com:o/svc.git", SHA: "ours"}}
 	if got, err := g.Find(context.Background(), facts.WatchTarget{Subs: []facts.WatchSub{sub}}); err != nil || len(got) != 1 || !got[0].Deployed {
 		t.Fatalf("a push without a PR uses the same commit search: %+v %v", got, err)
+	}
+}
+
+// Only failed rollouts contain the commit: the release failed; an older success containing it wins.
+func TestGitHubDeploymentFailed(t *testing.T) {
+	answers := map[string]string{
+		"repos/o/svc/deployments?environment=production&per_page=30": `[{"id": 2, "sha": "new"}, {"id": 1, "sha": "old"}]`,
+		"repos/o/svc/compare/ours...new":                             `{"status": "ahead"}`,
+		"repos/o/svc/compare/ours...old":                             `{"status": "behind"}`,
+		"repos/o/svc/deployments/2/statuses?per_page=1":              `[{"state": "failure", "created_at": "2026-12-16T10:00:00Z"}]`,
+	}
+	sub := facts.WatchSub{Suffix: "a", Until: "release_started", PRs: []facts.PR{{URL: "https://github.com/o/svc/pull/5", State: "merged", MergeCommit: "ours"}}}
+	target := facts.WatchTarget{Subs: []facts.WatchSub{sub}}
+	got, err := GitHubDeployments{fakeGitHub(t, answers)}.Find(context.Background(), target)
+	if err != nil || len(got) != 1 || got[0].Started || !got[0].Failed || got[0].Version != "new" || got[0].Failure == "" || CheckReleases(target, got) != nil {
+		t.Fatalf("failed: %+v %v", got, err)
+	}
+	answers["repos/o/svc/compare/ours...old"] = `{"status": "identical"}`
+	answers["repos/o/svc/deployments/1/statuses?per_page=1"] = `[{"state": "success", "created_at": "2026-12-15T10:00:00Z"}]`
+	got, err = GitHubDeployments{fakeGitHub(t, answers)}.Find(context.Background(), target)
+	if err != nil || len(got) != 1 || got[0].Failed || got[0].Failure != "" || !got[0].Deployed {
+		t.Fatalf("an older success: %+v %v", got, err)
 	}
 }

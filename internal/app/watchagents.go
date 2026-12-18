@@ -91,7 +91,11 @@ func (a *App) judgeRun(ctx context.Context, r store.Run, st agents.State, now ti
 		if err != nil {
 			return err
 		}
-		dedupe := fmt.Sprintf("run%d", r.ID)
+		run := fmt.Sprintf("run%d", r.ID)
+		// A wait is told apart by when it began: a run may wait for me many times, a closed request blocks its key.
+		since := fmt.Sprintf(":%d", st.Since.UnixMilli())
+		// wait is the agent_blocked request the agent's current state calls for; any other one is stale.
+		var wait, text string
 		switch {
 		case r.Terminal == "" && now.Sub(r.StartedAt) < agentStartGrace:
 			return nil // the run is still preparing the worktree and opening the tab
@@ -109,42 +113,40 @@ func (a *App) judgeRun(ctx context.Context, r store.Run, st agents.State, now ti
 			if err := tx.AddEvent(t.ID, &s.ID, a.Actor, "agent.lost", payload(map[string]any{"run": r.ID})); err != nil {
 				return err
 			}
-			_, err = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, text+" "+i18n.T("Restart: tq run %s/%s", t.Key(), s.Suffix), dedupe)
-			return err
+			if _, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, text+" "+i18n.T("Restart: tq run %s/%s", t.Key(), s.Suffix), run); err != nil {
+				return err
+			}
 		case st.State == agents.Blocked:
 			msg := st.Msg
 			if msg == "" {
 				msg = st.Kind
 			}
-			text := i18n.T("The agent is waiting in its tab: %s", msg)
+			wait, text = run+":"+msg+since, i18n.T("The agent is waiting in its tab: %s", msg)
 			if strings.Contains(msg, "trust") {
 				text = i18n.T("The agent is waiting in its tab to confirm trust in the folder. To stop it asking for this repository: tq sub update %s/%s --repo %s --trust",
 					t.Key(), s.Suffix, s.Repo)
 			}
-			_, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqAgentBlocked, text, dedupe+":"+msg)
-			return err
 		case st.State == agents.Working:
-			if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqAgentBlocked); err != nil {
-				return err
-			}
 			// The agent works again after a question, so I answered in the tab or from the phone.
 			if q, err := tx.OpenRequest(t.ID, s.ID, model.ReqQuestion); err == nil && st.Since.After(q.CreatedAt) {
 				if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqQuestion); err != nil {
 					return err
 				}
-				return tx.AddEvent(t.ID, &s.ID, a.Actor, "request.answered_in_tab", payload(map[string]any{"request": q.ID}))
+				if err := tx.AddEvent(t.ID, &s.ID, a.Actor, "request.answered_in_tab", payload(map[string]any{"request": q.ID})); err != nil {
+					return err
+				}
 			}
-			return nil
 		case st.State == "" && now.Sub(r.StartedAt) > agentStartGrace:
-			_, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqAgentBlocked,
-				i18n.T("The agent did not start within %s — look into the tab (a shell prompt at startup, e.g. an oh-my-zsh update?)", agentStartGrace.String()), dedupe+":start")
-			return err
+			wait = run + ":start"
+			text = i18n.T("The agent did not start within %s — look into the tab (a shell prompt at startup, e.g. an oh-my-zsh update?)", agentStartGrace.String())
 		case (st.State == agents.Idle || st.State == agents.Done) && !st.Since.IsZero() && now.Sub(st.Since) > agentQuietAfter && !hasOpen(tx, t.ID, s.ID, model.ReqQuestion):
-			_, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqAgentBlocked,
-				i18n.T("The agent is waiting for your answer in its tab"), dedupe+":quiet")
+			wait, text = run+":quiet"+since, i18n.T("The agent is waiting for your answer in its tab")
+		}
+		if err := tx.CloseRequestsExcept(t.ID, &s.ID, []model.RequestKind{model.ReqAgentBlocked}, []string{wait}); err != nil || wait == "" {
 			return err
 		}
-		return nil
+		_, err = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqAgentBlocked, text, wait)
+		return err
 	})
 }
 

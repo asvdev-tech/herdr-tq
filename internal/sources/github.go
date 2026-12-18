@@ -175,7 +175,9 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		Data struct {
 			Repository struct {
 				PullRequest struct {
-					ReviewThreads struct {
+					Mergeable      string `json:"mergeable"`
+					ReviewDecision string `json:"reviewDecision"`
+					ReviewThreads  struct {
 						Nodes []struct {
 							IsResolved bool `json:"isResolved"`
 						} `json:"nodes"`
@@ -188,10 +190,18 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 		"-F", "owner="+owner, "-F", "name="+name, "-F", fmt.Sprintf("number=%d", r.iid)); err != nil {
 		return f, err
 	}
-	for _, n := range threads.Data.Repository.PullRequest.ReviewThreads.Nodes {
+	gql := threads.Data.Repository.PullRequest
+	for _, n := range gql.ReviewThreads.Nodes {
 		if !n.IsResolved {
 			f.OpenThreads++
 		}
+	}
+	f.Conflict = gql.Mergeable == "CONFLICTING"
+	switch gql.ReviewDecision {
+	case "APPROVED":
+		f.Review = "approved"
+	case "CHANGES_REQUESTED":
+		f.Review = "changes"
 	}
 	return f, nil
 }
@@ -199,7 +209,7 @@ func (g GitHubPRs) pr(ctx context.Context, r mrRef) (facts.PRFact, error) {
 func short(sha string) string { return sha[:min(9, len(sha))] }
 
 const reviewThreadsQuery = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved } } } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { mergeable reviewDecision reviewThreads(first: 100) { nodes { isResolved } } } }
 }`
 
 // GitHubDeployments is the releases adapter: a rollout to a Deployments environment (usually from Actions)
@@ -229,6 +239,7 @@ func (g GitHubDeployments) Find(ctx context.Context, t facts.WatchTarget) ([]fac
 				return out, fmt.Errorf("%s: %w", s.Suffix, err)
 			}
 			f.Started, f.Deployed = f.Started && r.Started, f.Deployed && r.Deployed
+			f.Failed, f.Failure = f.Failed || r.Failed, cmp.Or(f.Failure, r.Failure)
 			f.Version = cmp.Or(r.Version, f.Version)
 			if r.DeployedAt.After(f.DeployedAt) {
 				f.DeployedAt = r.DeployedAt
@@ -259,7 +270,7 @@ func (g GitHubDeployments) landed(s facts.WatchSub) [][2]string {
 }
 
 // release walks rollouts newest first: started if a non-failed one contains the commit, deployed if
-// such a one succeeded.
+// such a one succeeded, failed if the only ones containing it failed.
 func (g GitHubDeployments) release(ctx context.Context, repo, commit string) (facts.ReleaseFact, error) {
 	var f facts.ReleaseFact
 	var deps []struct {
@@ -269,6 +280,7 @@ func (g GitHubDeployments) release(ctx context.Context, repo, commit string) (fa
 	if err := g.get(ctx, &deps, fmt.Sprintf("repos/%s/deployments?environment=%s&per_page=%d", repo, url.QueryEscape(g.Environment), deploymentsLimit)); err != nil {
 		return f, err
 	}
+	failed := ""
 	for _, d := range deps {
 		if ok, err := g.contains(ctx, repo, commit, d.SHA); err != nil || !ok {
 			if err != nil {
@@ -288,6 +300,10 @@ func (g GitHubDeployments) release(ctx context.Context, repo, commit string) (fa
 			state = statuses[0].State
 		}
 		if state == "failure" || state == "error" {
+			if !f.Started && failed == "" {
+				failed = short(d.SHA)
+				f.Failure = i18n.T("rollout of %s to %s ended with %s", failed, g.Environment, state)
+			}
 			continue
 		}
 		if !f.Started {
@@ -297,6 +313,11 @@ func (g GitHubDeployments) release(ctx context.Context, repo, commit string) (fa
 			f.Deployed, f.Version, f.DeployedAt = true, short(d.SHA), statuses[0].CreatedAt
 			break
 		}
+	}
+	if f.Started {
+		f.Failure = ""
+	} else if failed != "" {
+		f.Failed, f.Version = true, failed
 	}
 	return f, nil
 }

@@ -62,6 +62,7 @@ const RU = {
   "← task": "← задача",
   "could not start the agent": "не удалось запустить агента",
   "agent question": "вопрос агента",
+  "adapter notice": "уведомление адаптера",
   "Reply": "Ответить",
   "Reply in the tab": "Ответить во вкладке",
   "Resolved": "Разобрался",
@@ -185,10 +186,15 @@ function openUrl(url) {
   exec(opener, [url]).catch(() => notify({ title: "tq", body: tr("Could not open {0}", url), level: "error" }));
 }
 
-// "closable" is green and "stale" yellow, taken from the theme's terminal palette.
+// "closable" is green and "stale" yellow, taken from the theme's terminal palette. Requests to me are
+// colored by tone (tq's tone field): broken red, answer yellow, ok cyan — green is already "closable".
 function palette(t) {
-  return { ...t, closable: t.ansi2 ?? t.done, stale: t.ansi3 ?? t.unknown };
+  const stale = t.ansi3 ?? t.unknown;
+  return { ...t, closable: t.ansi2 ?? t.done, stale, broken: t.blocked, answer: stale, ok: t.ansi6 ?? t.accent };
 }
+
+const toneColor = (t, tone) => t[tone] ?? t.answer;
+const kindTitle = (kind) => (kind === "question" ? tr("agent question") : kind.startsWith("notice_") ? tr("adapter notice") : kind);
 
 function tint(color, alpha) {
   if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return color;
@@ -715,7 +721,9 @@ export default class Board extends View {
   labelPills(t, task) {
     const out = [];
     const l = task.labels;
-    for (const [id, color] of this.labels(t).slice(0, 3)) if (l[id]) out.push(this.pill(this.board?.label_titles?.[id] ?? id, color));
+    for (const [id, color] of this.labels(t).slice(0, 3)) {
+      if (l[id]) out.push(this.pill(this.board?.label_titles?.[id] ?? id, id === "needs_me" ? toneColor(t, task.tone) : color));
+    }
     if (task.agents_left_open) out.push(this.pill(tr("not cleaned up after agent"), t.stale));
     if (l.paused && task.paused_until) {
       const d = new Date(task.paused_until);
@@ -870,7 +878,7 @@ export default class Board extends View {
     const sel = this.sel?.key === task.key && this.sel.suffix === s.suffix;
     const dragging = this.drag?.kind === "sub" && this.drag.key === task.key && this.drag.suffix === s.suffix;
     return v_flex().id(`sub-${task.key}-${s.suffix}`).p(8).gap(4).rounded(8).bg(t.background).border_1()
-      .border_color(sel ? t.accent : s.needs_me ? t.blocked : s.left_open ? t.stale : t.border).cursor_grab().hover((x) => x.border_color(sel ? t.accent : t.input))
+      .border_color(sel ? t.accent : s.needs_me ? toneColor(t, s.tone) : s.left_open ? t.stale : t.border).cursor_grab().hover((x) => x.border_color(sel ? t.accent : t.input))
       .when(dragging, (el) => el.opacity(0.3))
       .on_mouse_down("left", (e) => this.onPress(e, { kind: "sub", key: task.key, suffix: s.suffix, stage: s.stage, route: s.route, title: s.title }))
       .on_click((_e, cx) => this.clickCard(cx, { key: task.key, suffix: s.suffix }))
@@ -880,7 +888,7 @@ export default class Board extends View {
       .child(div().text_size(12).child(s.title))
       .child(h_flex().gap(6).items_start()
         .child(div().pt(4).child(this.dot(t[st.tone] ?? t.muted)))
-        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? t.blocked : t.muted).whitespace_normal().child(st.text)));
+        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(st.text)));
   }
 
   // The drag ghost is centered under the pointer wherever the card was grabbed.
@@ -971,8 +979,9 @@ export default class Board extends View {
   requestBox(t, task, r) {
     const sub = r.sub && task.subtasks.find((s) => s.suffix === r.sub);
     const terminal = sub?.run?.status === "running" ? sub.run.terminal : "";
-    const box = v_flex().p(8).gap(6).rounded(6).bg(tint(t.blocked, 0.1)).border_1().border_color(tint(t.blocked, 0.4))
-      .child(div().text_size(11).text_color(t.blocked).child(r.sub ? `${r.sub} · ${r.kind === "question" ? tr("agent question") : r.kind}` : r.kind))
+    const color = toneColor(t, r.tone);
+    const box = v_flex().p(8).gap(6).rounded(6).bg(tint(color, 0.1)).border_1().border_color(tint(color, 0.4))
+      .child(div().text_size(11).text_color(color).child(r.sub ? `${r.sub} · ${kindTitle(r.kind)}` : kindTitle(r.kind)))
       .child(this.text(`req-${r.id}`, r.text, 12, t.foreground));
     const st = r.kind === "question" ? this.answers?.[r.id] : null;
     if (st) {
@@ -1096,7 +1105,7 @@ export default class Board extends View {
     panel.child(this.titleRow(t, ref, s.title, ["sub", "update", ref, "--title"]));
     panel.child(h_flex().gap(6).items_center()
       .child(this.dot(t[st.tone] ?? t.muted))
-      .child(div().flex_1().min_w(0).text_size(12).text_color(s.needs_me ? t.blocked : t.muted).whitespace_normal().child(st.text))
+      .child(div().flex_1().min_w(0).text_size(12).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(st.text))
       .child(div().text_size(11).text_color(t.dim).child(tr("route {0}", s.route))));
     // A closed subtask with a leftover agent or worktree gets its cleanup right under the highlighted line.
     if (s.left_open) panel.child(this.cleanupRow(t, s, ref, false));

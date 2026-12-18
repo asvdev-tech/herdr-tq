@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -217,6 +218,7 @@ type Request struct {
 	ID        int64             `json:"id"`
 	Sub       string            `json:"sub,omitempty"`
 	Kind      model.RequestKind `json:"kind"`
+	Tone      model.Tone        `json:"tone"`
 	Text      string            `json:"text"`
 	CreatedAt time.Time         `json:"created_at"`
 }
@@ -235,7 +237,7 @@ func (t *Tx) OpenRequests(taskID int64) ([]Request, error) {
 		if err := rows.Scan(&r.ID, &r.Sub, &r.Kind, &r.Text, &at); err != nil {
 			return nil, err
 		}
-		r.CreatedAt = parseTime(at)
+		r.CreatedAt, r.Tone = parseTime(at), r.Kind.Tone()
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -308,6 +310,29 @@ func (t *Tx) OpenRequestOnce(taskID int64, subID *int64, kind model.RequestKind,
 	_, err := t.exec(`INSERT INTO requests (task_id, sub_id, kind, text, dedupe, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		taskID, subID, kind, text, dedupe, fmtTime(t.now))
 	return err == nil, err
+}
+
+// OpenKeyedRequest opens a request unless the task has ever had one with this dedupe, open or closed.
+func (t *Tx) OpenKeyedRequest(taskID int64, subID *int64, kind model.RequestKind, text, dedupe string) (bool, error) {
+	var n int
+	if err := t.queryRow(`SELECT COUNT(*) FROM requests WHERE task_id = ? AND dedupe = ?`, taskID, dedupe).Scan(&n); err != nil || n > 0 {
+		return false, err
+	}
+	_, err := t.exec(`INSERT INTO requests (task_id, sub_id, kind, text, dedupe, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		taskID, subID, kind, text, dedupe, fmtTime(t.now))
+	return err == nil, err
+}
+
+// CloseRequestsExcept closes the task's open requests of these kinds whose dedupe is not in keep; with
+// subID — only those of that subtask.
+func (t *Tx) CloseRequestsExcept(taskID int64, subID *int64, kinds []model.RequestKind, keep []string) error {
+	k, _ := json.Marshal(kinds)
+	d, _ := json.Marshal(keep)
+	_, err := t.exec(`UPDATE requests SET status = 'cancelled', answered_at = ?
+		WHERE task_id = ? AND (? IS NULL OR sub_id = ?) AND status = 'open'
+		AND kind IN (SELECT value FROM json_each(?)) AND dedupe NOT IN (SELECT value FROM json_each(?))`,
+		fmtTime(t.now), taskID, subID, subID, string(k), string(d))
+	return err
 }
 
 func (t *Tx) CloseRequests(taskID int64, subID *int64, kind model.RequestKind) (int64, error) {

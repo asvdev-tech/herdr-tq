@@ -20,6 +20,9 @@ type (
 	ImageSource interface {
 		Find(ctx context.Context, t facts.WatchTarget) ([]facts.ImageFact, error)
 	}
+	NoticeSource interface {
+		Find(ctx context.Context, t facts.WatchTarget) ([]facts.NoticeFact, error)
+	}
 )
 
 // Set holds adapters from [adapters]; nil — not configured.
@@ -27,6 +30,7 @@ type Set struct {
 	PRs      PRSource
 	Releases ReleaseSource
 	Images   ImageSource
+	Notices  NoticeSource
 	Tracker  *Tracker
 	CIDigest func(ctx context.Context, url string) (string, error)
 }
@@ -49,6 +53,8 @@ func Build(cfg config.Config) (Set, error) {
 				s.Releases = CommandReleases{c}
 			case config.AdapterImages:
 				s.Images = CommandImages{c}
+			case config.AdapterNotices:
+				s.Notices = CommandNotices{c}
 			case config.AdapterTracker:
 				s.Tracker = CommandTracker(c)
 			case config.AdapterCILog:

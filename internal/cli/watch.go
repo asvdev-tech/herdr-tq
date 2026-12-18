@@ -56,7 +56,7 @@ func (r *runner) watchOnce(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	w.PRs, w.Releases, w.Images = set.PRs, set.Releases, set.Images
+	w.PRs, w.Releases, w.Images, w.Notices = set.PRs, set.Releases, set.Images, set.Notices
 	st, err := w.Once(ctx)
 	if err == watch.ErrBusy && !force {
 		return nil // the previous scheduled pass is still running, which is fine

@@ -52,7 +52,7 @@ var commands = []command{
 	{group: groupTasks, name: "dir rm", args: "<task>", min: 1, flags: []string{"reason R"}, help: "remove the task folder; a non-empty one — with a reason"},
 	{group: groupTasks, name: "log", args: "<task>", min: 1, flags: []string{"n 30"}},
 	{group: groupTasks, name: "watch", args: "[start|stop|status]", help: "watcher pass now; start | stop | status — on a schedule"},
-	{group: groupTasks, name: "adapter check", args: "prs|releases|images [<task>]", min: 1,
+	{group: groupTasks, name: "adapter check", args: "prs|releases|images|notices [<task>]", min: 1,
 		help: "call the adapter from [adapters] and check its answer against the contract (docs/adapters.md)",
 		more: []string{"without a task — on a sample task with one merged PR"}},
 	{group: groupTasks, name: "resolve", args: "<request id>", min: 1, flags: []string{"answer text"}, help: "close a request from \"needs me\""},
