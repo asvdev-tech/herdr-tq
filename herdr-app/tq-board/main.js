@@ -1072,13 +1072,13 @@ export default class Board extends View {
         const promoted = Boolean(c.promoted_to);
         const key = `${task.key}:check-${c.n}`;
         const busy = this.busy.has(key);
-        panel.child(h_flex().id(`check-${c.n}`).gap(8).items_center().px(4).py(2).rounded(4)
+        panel.child(h_flex().id(`check-${c.n}`).gap(8).items_start().px(4).py(2).rounded(4)
           .when(!promoted && !busy && task.status !== "done", (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.working(cx, key, this.act(cx, ["check", c.done ? "undo" : "done", task.key, String(c.n)], ""))))
           .child(busy ? div().w(14).flex_none().text_size(12).text_color(t.muted).frames(SPINNER, 80)
             : div().size(14).flex_none().rounded(3).border_1().border_color(c.done ? t.closable : t.input).bg(c.done ? t.closable : t.background)
               .flex().items_center().justify_center().text_size(10).text_color(t.background).child(c.done ? "✓" : ""))
-          .child(div().flex_1().text_size(12).text_color(c.done || promoted ? t.muted : t.foreground)
+          .child(div().flex_1().min_w(0).text_size(12).whitespace_normal().text_color(c.done || promoted ? t.muted : t.foreground)
             .child(promoted ? `${c.text} → ${c.promoted_to}` : c.text)));
       }
     }
@@ -1328,13 +1328,14 @@ export default class Board extends View {
     const hints = [...new Set(items.map((x) => x.hint).filter(Boolean))];
     const close = (cx) => { this.closeModal(); cx.notify(); };
     return this.dialog(t, "modal", 460, close, [
-      div().text_size(15).font_semibold().child(m.title || tr("Action against a rule")),
-      v_flex().gap(6).children(items.map((x) => h_flex().gap(8).items_start()
+      div().flex_none().text_size(15).font_semibold().child(m.title || tr("Action against a rule")),
+      // Closing a task lists every open subtask: the list scrolls so the reason field and buttons stay on screen.
+      v_flex().id("modal-items").min_h(0).gap(6).overflow_y_scrollbar().children(items.map((x) => h_flex().gap(8).items_start()
         .child(div().pt(6).child(this.dot(t.blocked)))
         .child(div().flex_1().min_w(0).child(this.text(`what-${x.what}`, x.what, 13, t.foreground))))),
-      div().w_full().text_size(12).text_color(t.muted).whitespace_normal().child([...hints, tr("If you are doing this deliberately, write why — it goes into the task history.")].join(" ")),
-      div().id("reason-field").on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.reason.focus(); }).child(this.input(t, this.reason)),
-      h_flex().gap(8).justify_end()
+      div().flex_none().w_full().text_size(12).text_color(t.muted).whitespace_normal().child([...hints, tr("If you are doing this deliberately, write why — it goes into the task history.")].join(" ")),
+      div().id("reason-field").flex_none().on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.reason.focus(); }).child(this.input(t, this.reason)),
+      h_flex().flex_none().gap(8).justify_end()
         .child(this.button(t, "modal-cancel", tr("Cancel"), "", close))
         .child(this.button(t, "modal-ok", okLabel(m.args), "primary", (cx) => this.confirmModal(cx))),
     ]);
@@ -1342,9 +1343,9 @@ export default class Board extends View {
 
   // Dialog over the board: a click outside closes it, clicks inside do not reach the board.
   dialog(t, id, width, onClose, children) {
-    return div().id(`${id}-backdrop`).absolute().left(0).top(0).size_full().flex().items_center().justify_center().bg("#00000066")
+    return div().id(`${id}-backdrop`).absolute().left(0).top(0).size_full().flex().items_center().justify_center().p(24).bg("#00000066")
       .on_click((_e, cx) => { cx.stop_propagation(); onClose(cx); })
-      .child(v_flex().id(id).w(width).p(20).gap(12).rounded(12).bg(t.popover).border_1().border_color(t.border).shadow_lg()
+      .child(v_flex().id(id).w(width).max_h_full().p(20).gap(12).rounded(12).bg(t.popover).border_1().border_color(t.border).shadow_lg()
         .on_click((_e, cx) => cx.stop_propagation())
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .children(children));
