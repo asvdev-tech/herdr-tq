@@ -98,8 +98,9 @@ releases = ["my-deploy-adapter", "releases"]
 ```
 
 Contract, exit codes and a sample: [skills/tq/references/adapters.md](skills/tq/references/adapters.md).
-Check an adapter with `tq adapter check releases`. A company can ship its adapter with an example config:
-`tq setup --from <example.toml>`.
+Check an adapter with `tq adapter check releases`. A company can ship an **adapter package** — the adapter, its
+skill addons and an example config: `tq setup --from <example.toml>`, or ask your agent to add it to the config
+you have.
 
 No PRs in your workflow? The `direct` route has a **Push** stage: the agent merges into the default branch
 itself, and tq records the commit to find the release.

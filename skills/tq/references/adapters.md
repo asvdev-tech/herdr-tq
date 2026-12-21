@@ -159,6 +159,7 @@ rejected with an error.
 5. For release facts to matter, the route needs a watcher stage: `{stage = "Release", handler = "watch",
    until = "release_started"}`.
 
-A company can ship its adapter together with an example config (routes, adapters, skill addons):
-`tq setup --from <example>` creates the config from it, and later `tq setup` adds new settings from the
-same example (the `example` key in the config).
+An adapter package is an adapter shipped with its skill addons and an example config for one
+infrastructure (routes, adapters, skill addons): `tq setup --from <example>` creates the config from it,
+and later `tq setup` adds new settings from the same example (the `example` key in the config). For an
+existing config the person asks the agent to add the package (`references/setup.md`).

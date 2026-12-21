@@ -14,8 +14,9 @@ keys are errors too).
    `curl -fsSL https://raw.githubusercontent.com/asvdev-tech/herdr-tq/main/install.sh | sh` — it puts `tq` into
    `~/.local/bin` and runs `tq setup`. With Go: `go install go.asvdev.tech/herdr-tq/cmd/tq@latest` (the binary
    lands in `$(go env GOPATH)/bin`, which must be on PATH).
-2. A company example config exists (routes and adapters of their company)? Then
-   `tq setup --from <example>`, otherwise `tq setup`. Show the output. It is idempotent: rerun after any fix.
+2. An adapter package (an adapter, its skill addons and an example config for their infrastructure, see
+   `references/adapters.md`) and no config yet? `tq setup --from <example>`, otherwise `tq setup`. Show the
+   output. It is idempotent: rerun after any fix. The config already exists — see "Adding an adapter package".
 3. Fix the lines marked ✗:
    - **adapter …** — the external adapter command from `[adapters]` is not on PATH: install it.
    - **Herdr app not found** — the person installs Herdr app and reruns setup.
@@ -63,6 +64,18 @@ Read the whole config first.
   addons to the agent next to the skill; where they disagree, the addon wins. A different skill for a
   stage — `[profiles.*.skills]`. Rules of one repository — its `CLAUDE.md`.
 - **Timing**: `stale_after` — silence after which a task is "forgotten"; `[watch] every`, `prs_every`.
+
+## Adding an adapter package
+
+The config exists, and the person installs an adapter package (`tq setup --from` refuses an existing
+config). After "ok":
+
+1. Put `example = "<path to the example>"` at the top of the config and run `tq setup`: it adds what the
+   config lacks — shared settings, routes and checks under new names, skill addons — and prints hints.
+2. `[adapters]` and profile settings (ticket transitions and the like) are the person's own: `tq setup`
+   never adds them. Propose them from the example as one diff; where the person already has a key, ask.
+
+Then `tq list` and `tq setup` once more: it reports skill addons that are not installed.
 
 Do not rename existing stages that subtasks are on (`tq list` shows them) — the subtasks lose their
 stage. Add a new stage; rename the label with `title`.
