@@ -15,7 +15,7 @@ import (
 	"go.asvdev.tech/herdr-tq/internal/xexec"
 )
 
-// Command is an external adapter (docs/adapters.md): the task on stdin, facts as a JSON array on stdout.
+// Command is an external adapter (skills/tq/references/adapters.md): the task on stdin, facts as a JSON array on stdout.
 type Command struct {
 	Argv []string
 }
@@ -202,7 +202,7 @@ func hasSub(t facts.WatchTarget, suffix string) bool {
 	return slices.ContainsFunc(t.Subs, func(s facts.WatchSub) bool { return s.Suffix == suffix })
 }
 
-// Tracker is the issue tracker (docs/adapters.md): stdin gets {"op": "issue"|"status"|"transition", "key", …}.
+// Tracker is the issue tracker (skills/tq/references/adapters.md): stdin gets {"op": "issue"|"status"|"transition", "key", …}.
 type Tracker struct {
 	Issue      func(ctx context.Context, key string) (summary, description string, err error)
 	Status     func(ctx context.Context, key string) (string, error)

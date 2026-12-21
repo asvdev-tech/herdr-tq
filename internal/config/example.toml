@@ -34,7 +34,7 @@ agent_language = "English"
 claude = ["claude"]
 codex = ["codex"]
 
-# Fact sources for the watcher: with them it moves handler = "watch" stages itself (docs/adapters.md).
+# Fact sources for the watcher: with them it moves handler = "watch" stages itself (~/.agents/skills/tq/references/adapters.md).
 # [adapters]
 # prs = {name = "gitlab", host = "gitlab.com"}      # MRs via glab; GitHub — "github" via gh
 # releases = {name = "github-deployments", environment = "production"}

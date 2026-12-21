@@ -16,7 +16,7 @@ type authErr struct{}
 func (authErr) Error() string { return i18n.T("the adapter needs a login") }
 
 // PRFact: Sub is the subtask suffix if the PR could be linked to one.
-// JSON field names are the external adapter contract (docs/adapters.md).
+// JSON field names are the external adapter contract (skills/tq/references/adapters.md).
 type PRFact struct {
 	Sub         string `json:"sub"`
 	Repo        string `json:"repo"`

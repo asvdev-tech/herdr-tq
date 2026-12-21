@@ -63,7 +63,7 @@ func init() {
 		"task folder for artifacts; creates it if missing":                                                                                         "папка задачи для артефактов; создаёт, если нет",
 		"remove the task folder; a non-empty one — with a reason":                                                                                  "убрать папку задачи; непустую — с причиной",
 		"watcher pass now; start | stop | status — on a schedule":                                                                                  "проход watcher сейчас; start | stop | status — по расписанию",
-		"call the adapter from [adapters] and check its answer against the contract (docs/adapters.md)":                                            "вызвать адаптер из [adapters] и сверить ответ с контрактом (docs/adapters.md)",
+		"call the adapter from [adapters] and check its answer against the contract (~/.agents/skills/tq/references/adapters.md)":                  "вызвать адаптер из [adapters] и сверить ответ с контрактом (~/.agents/skills/tq/references/adapters.md)",
 		"without a task — on a sample task with one merged PR":                                                                                     "без задачи — на образце задачи с одним влитым PR",
 		`close a request from "needs me"`:                                                                                                          "закрыть запрос из «ждёт меня»",
 		"change a subtask in one transaction; flags can be combined:":                                                                              "поменять подзадачу одной транзакцией; флаги можно сочетать:",
@@ -146,7 +146,7 @@ func init() {
 		"oh-my-zsh asks about updating when the shell starts — an agent in a tab will get stuck on this question.\n" +
 			"  In ~/.zshrc the line zstyle ':omz:update' mode auto must come before source $ZSH/oh-my-zsh.sh": "oh-my-zsh спрашивает про обновление при старте shell — агент во вкладке встанет на этом вопросе.\n" +
 			"  В ~/.zshrc строка zstyle ':omz:update' mode auto должна стоять до source $ZSH/oh-my-zsh.sh",
-		"no adapters ([adapters]): the watcher follows only agents, you move the stages after the PR — docs/adapters.md": "адаптеров нет ([adapters]): watcher следит только за агентами, стадии после PR ведёте вы — docs/adapters.md",
+		"no adapters ([adapters]): the watcher follows only agents, you move the stages after the PR — ~/.agents/skills/tq/references/adapters.md": "адаптеров нет ([adapters]): watcher следит только за агентами, стадии после PR ведёте вы — ~/.agents/skills/tq/references/adapters.md",
 		"adapter %s: %s": "адаптер %s: %s",
 		"Codex does not trust %s — the Codex agent will ask about trust in every worktree.\n" +
 			"  Add to ~/.codex/config.toml: [projects.%q] trust_level = \"trusted\"": "Codex не доверяет %s — агент Codex спросит про доверие в каждом worktree.\n" +

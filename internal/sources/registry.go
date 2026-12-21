@@ -35,7 +35,7 @@ type Set struct {
 	CIDigest func(ctx context.Context, url string) (string, error)
 }
 
-// Builtin adapters by kind; anything else is an external command (docs/adapters.md).
+// Builtin adapters by kind; anything else is an external command (skills/tq/references/adapters.md).
 var builtins = map[string][]string{
 	config.AdapterPRs:      {"gitlab", "github"},
 	config.AdapterReleases: {"github-deployments"},

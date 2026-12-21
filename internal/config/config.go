@@ -84,7 +84,7 @@ type Watch struct {
 	PassTimeout Duration `toml:"pass_timeout"`
 }
 
-// Adapter is a fact source for the watcher: a builtin name or an external command (docs/adapters.md).
+// Adapter is a fact source for the watcher: a builtin name or an external command (skills/tq/references/adapters.md).
 type Adapter struct {
 	Builtin string
 	Options map[string]string // builtin options: prs = {name = "gitlab", host = "…"}

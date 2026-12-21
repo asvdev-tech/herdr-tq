@@ -63,8 +63,10 @@ one-line gist.
 ## Conventions
 
 - Stages, routes, checks are config (`internal/config/example.toml`), not code.
-- The adapter contract is a public API: `skills/tq/references/adapters.md`. Change it only compatibly and
-  update that file in the same change.
+- The adapter contract is a public API, and `skills/tq/references/adapters.md` is its only description.
+  Any change to what tq and an adapter exchange — kinds, JSON fields and their values, `until` values,
+  exit codes, the tracker and `ci_log` requests — goes into that file in the same change, and only
+  compatibly: old adapters must keep working.
 - The skill and the board mod are embedded into the binary: edit `skills/tq/…` and `herdr-app/…`, never
   the installed copies.
 - Demo data for the board: `sh scripts/demo-seed.sh`, then "tq: demo board" in Herdr app; README

@@ -63,7 +63,7 @@ func runSetup(paths config.Paths, from string, out *strings.Builder) (ok bool) {
 	}
 	if cfg, err := config.Load(paths.Config); err == nil {
 		if len(cfg.Adapters) == 0 {
-			warn(i18n.T("no adapters ([adapters]): the watcher follows only agents, you move the stages after the PR — docs/adapters.md"))
+			warn(i18n.T("no adapters ([adapters]): the watcher follows only agents, you move the stages after the PR — ~/.agents/skills/tq/references/adapters.md"))
 		}
 		for _, kind := range slices.Sorted(maps.Keys(cfg.Adapters)) {
 			a := cfg.Adapters[kind]

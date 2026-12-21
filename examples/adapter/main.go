@@ -1,4 +1,4 @@
-// A sample external tq adapter (docs/adapters.md): copy it and replace the stubs with calls to your system.
+// A sample external tq adapter (skills/tq/references/adapters.md): copy it and replace the stubs with calls to your system.
 //
 //	[adapters]
 //	releases = ["/path/to/adapter", "releases"]
