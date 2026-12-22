@@ -64,9 +64,9 @@ type Stage struct {
 	Optional   bool    `toml:"optional" json:"optional,omitempty"`
 	Until      string  `toml:"until" json:"until,omitempty"`
 	OnComments string  `toml:"on_comments" json:"on_comments,omitempty"`
-	// OnCI is the skill to wake the Wake session with when the PR's CI fails; empty means a request to me.
+	// OnComments and OnCI replace the default wake-up skills (tq/pr, tq/ci); without Wake nobody is woken.
 	OnCI string `toml:"on_ci" json:"on_ci,omitempty"`
-	// Wake is whose session to wake on review comments and failed CI: this stage's agent and its continuations.
+	// Wake is whose session the watcher wakes on any failure at this stage: CI, release, review, conflict.
 	Wake       string `toml:"wake" json:"wake,omitempty"`
 	Title      string `toml:"title" json:"title,omitempty"`
 	Background bool   `toml:"background" json:"background,omitempty"`
@@ -190,9 +190,6 @@ func (r Route) Validate(name string) error {
 		}
 	}
 	for _, s := range r {
-		if s.Wake != "" && s.OnComments == "" && s.OnCI == "" {
-			return i18n.Errorf("route %s: stage %s has wake without on_comments or on_ci — nothing to wake for", name, s.Name)
-		}
 		if s.OnCI != "" && s.Wake == "" {
 			return i18n.Errorf("route %s: stage %s has on_ci without wake — nobody to wake", name, s.Name)
 		}

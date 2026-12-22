@@ -79,6 +79,7 @@ type ReleaseFact struct {
 	DeployedAt time.Time `json:"deployed_at,omitzero"`
 	Failed     bool      `json:"failed,omitempty"` // the rollout failed or was rolled back
 	Failure    string    `json:"failure,omitempty"`
+	URL        string    `json:"url,omitempty"` // the failed build or rollout: tq asks ci_log for its digest
 }
 
 // NoticeFact is what the adapter wants me to see that tq does not model itself. The adapter reports all

@@ -73,7 +73,7 @@ agent = "claude"
 # requires = "check" needs a "what to check" assignment; start_after starts the agent after an event.
 
 # continue resumes the session of the given stage's agent; on_changes is where a "changes" outcome returns;
-# wake is whose session to wake on PR review comments (on_comments: with which skill) and failed CI (on_ci).
+# wake is whose session to wake on any failure at the stage; on_comments and on_ci swap the default skills.
 [routes]
 # Service: after the merge wait for the release; after the rollout the dev agent checks metrics and logs.
 feature-service = [

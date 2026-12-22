@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"go.asvdev.tech/herdr-tq/internal/model"
 	"go.asvdev.tech/herdr-tq/internal/store"
 )
 
@@ -89,5 +91,27 @@ func TestTicketKeys(t *testing.T) {
 	}
 	if v := h.show("ENG-42"); v.TicketURL != "https://jira.example.com/browse/ENG-42" {
 		t.Errorf("ticket link from the template: %q", v.TicketURL)
+	}
+}
+
+// A release that started but never rolled out (the adapter missed its failure) also reminds me.
+func TestRemindRolloutLate(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.sub("PROJ-24", SubSpec{})
+	s.move("Merged")
+	h.release("PROJ-24", ReleaseFact{Sub: "a", Started: true, Version: "v3"})
+	if st := s.view().Stage; st != "Observation" {
+		t.Fatalf("a started release moves to Observation: %s", st)
+	}
+	must0(h.a.RemindRelease(h.ctx, time.Nanosecond))(t)
+	if k := h.requests("PROJ-24"); !slices.Contains(k, string(model.ReqReleaseLate)) {
+		t.Fatalf("a rollout that never finished reminds me: %v", k)
+	}
+	h.release("PROJ-24", ReleaseFact{Sub: "a", Started: true, Deployed: true, Version: "v3", DeployedAt: time.Now()})
+	before := len(h.requests("PROJ-24"))
+	must0(h.a.RemindRelease(h.ctx, time.Nanosecond))(t)
+	if len(h.requests("PROJ-24")) != before {
+		t.Fatal("no reminder once it rolled out")
 	}
 }

@@ -8,3 +8,9 @@ open the build log via the link.
 - A flake, infrastructure, or someone else's breakage — push nothing: tell me here what failed and why, with a link to the log.
 
 Do not merge the PR, do not restart the build.
+
+## Failed release
+
+The code is already merged, and its build or rollout failed. Find the cause in the log. If it is our change,
+propose to me a fix or a revert and wait for "ok"; then make it as a new change the way the route does
+(PR or push). Otherwise tell me what failed and why, with a link. Do not restart the release yourself.

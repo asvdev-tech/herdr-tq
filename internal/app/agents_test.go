@@ -819,12 +819,12 @@ func TestCIFailureResumesClosedAuthor(t *testing.T) {
 	}
 }
 
-// Without on_ci the agent is not woken: the request to me carries the failed build links.
-func TestCIFailureWithoutOnCIGoesToMe(t *testing.T) {
+// Without wake the agent is not woken: the request to me carries the failed build links.
+func TestCIFailureWithoutWakeGoesToMe(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	route := slices.Clone(h.a.cfg.Routes["quick"])
-	route[route.Index("Review")].OnCI = ""
+	route[route.Index("Review")].Wake = ""
 	h.a.cfg.Routes["quick"] = route
 	_, dev := h.inReview("PROJ-63")
 	sent := len(h.sent(dev.Terminal))
@@ -855,18 +855,68 @@ func TestWakeSkillsFromProfile(t *testing.T) {
 	}
 }
 
-// The route wakes only on CI (on_ci without on_comments): review comments stay a request to me.
-func TestReviewFindingsWithoutOnCommentsGoToMe(t *testing.T) {
+// wake alone is enough: failed CI wakes with tq/ci, comments with tq/pr.
+func TestWakeWithDefaultSkills(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	route := slices.Clone(h.a.cfg.Routes["quick"])
-	route[route.Index("Review")].OnComments = ""
+	i := route.Index("Review")
+	route[i].OnComments, route[i].OnCI = "", ""
 	h.a.cfg.Routes["quick"] = route
 	_, dev := h.inReview("PROJ-65")
+	h.prs("PROJ-65", failedCI("abc1234"))
+	if last := h.last(dev.Terminal); !strings.Contains(last, "references/ci.md") {
+		t.Fatalf("failed CI wakes with tq/ci:\n%s", last)
+	}
+	h.prs("PROJ-65", autoReview("def5678", 2))
+	if last := h.last(dev.Terminal); !strings.Contains(last, "references/pr.md") {
+		t.Fatalf("comments wake with tq/pr:\n%s", last)
+	}
+}
+
+// A conflict and requested changes wake the author like comments do; the same head does not wake twice.
+func TestPRProblemsWakeAuthor(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	_, dev := h.inReview("PROJ-68")
+	f := autoReview("abc1234", 0)
+	f.AutoReviewDone, f.Conflict = false, true
+	h.prs("PROJ-68", f)
+	if last := h.last(dev.Terminal); !strings.Contains(last, "conflicts") || !strings.Contains(last, "references/pr.md") {
+		t.Fatalf("a conflict wakes the author with tq/pr:\n%s", last)
+	}
+	if k := h.requests("PROJ-68"); len(k) != 0 {
+		t.Fatalf("the agent is woken, the request to me is closed: %v", k)
+	}
 	sent := len(h.sent(dev.Terminal))
-	h.prs("PROJ-65", autoReview("abc1234", 2))
-	if k := h.requests("PROJ-65"); len(h.sent(dev.Terminal)) != sent || !slices.Equal(k, []string{string(model.ReqAutoReview)}) {
-		t.Fatalf("the agent is untouched, a request to me: %d→%d %v", sent, len(h.sent(dev.Terminal)), k)
+	h.prs("PROJ-68", f)
+	f.Conflict, f.Review = false, "changes"
+	h.prs("PROJ-68", f)
+	if n := len(h.sent(dev.Terminal)); n != sent+1 || !strings.Contains(h.last(dev.Terminal), "asked for changes") {
+		t.Fatalf("same conflict wakes once, requested changes wake again: %d→%d\n%s", sent, n, h.last(dev.Terminal))
+	}
+}
+
+// A failed release at a stage with wake wakes the author with the failure, the link and its CI digest.
+func TestReleaseFailureWakesAuthor(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	route := slices.Clone(h.a.cfg.Routes["direct"])
+	route[route.Index("Release")].Wake = "Dev"
+	h.a.cfg.Routes["direct"] = route
+	s := h.inDev("PROJ-69", SubSpec{Route: "direct"})
+	dev := s.start()
+	s.move("Release")
+	h.a.Runtime.CIDigest = func(_ context.Context, url string) (string, error) { return "Step: deploy\nOOMKilled", nil }
+	h.release("PROJ-69", ReleaseFact{Sub: "a", Failed: true, Version: "v7", Failure: "rolled back", URL: "https://ci.example.com/b/12"})
+	last := h.last(dev.Terminal)
+	for _, want := range []string{"rolled back", "https://ci.example.com/b/12", "OOMKilled", "references/ci.md"} {
+		if !strings.Contains(last, want) {
+			t.Fatalf("the author gets %q:\n%s", want, last)
+		}
+	}
+	if k := h.requests("PROJ-69"); len(k) != 0 {
+		t.Fatalf("the agent is woken, the request to me is closed: %v", k)
 	}
 }
 

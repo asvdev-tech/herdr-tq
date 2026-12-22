@@ -240,16 +240,16 @@ func TestCheckClose(t *testing.T) {
 	}
 }
 
-func TestRouteWakeNeedsComments(t *testing.T) {
+func TestRouteWake(t *testing.T) {
 	r := Route{
 		{Name: "Dev", Handler: HandlerAgent},
 		{Name: "Review", Handler: HandlerWatch, Until: "prs_merged", Wake: "Dev"},
 		{Name: "Done", Handler: HandlerTerminal},
 	}
-	if err := r.Validate("x"); err == nil {
-		t.Fatal("wake without on_comments is a config error")
+	if err := r.Validate("x"); err != nil {
+		t.Fatalf("wake alone wakes with the default skills: %v", err)
 	}
-	r[1].OnComments, r[1].Wake = "tq-pr", "Nope"
+	r[1].Wake = "Nope"
 	if err := r.Validate("x"); err == nil {
 		t.Fatal("wake to an unknown stage is a config error")
 	}

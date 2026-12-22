@@ -40,8 +40,16 @@ Read the whole config first.
     `artifact_published` — needs an adapter that reports it;
   - `push = true` on an agent stage — the agent merges into the default branch itself, no PR; tq
     records the pushed commit for release lookup (`references/push.md`). For people who work without PRs;
-  - `continue`, `on_changes`, `max_rounds`, `optional`, `requires = "check"`, `start_after`, `wake`,
-    `on_comments`, `on_ci` — see comments in `tq init --example`.
+  - `continue = "Dev"` — the agent continues that stage's session; `on_changes = "Dev"` + `max_rounds` — where
+    a "changes" outcome returns and how many rounds before the person is called; `optional` — the stage can
+    be skipped per subtask; `requires = "check"` — needs a post-release check; `start_after =
+    "release_deployed"` — the agent starts after the rollout;
+  - `wake = "Dev"` on a stage where something can break after the agent handed work over (PR review,
+    release, observation): the watcher wakes that session on any failure it sees there — failed CI, review
+    comments, requested changes, a conflict, a failed release; a woken agent calls the person itself if needed.
+    Skills: `tq/ci` for builds and releases, `tq/pr` for the rest; `on_ci`, `on_comments` or
+    `[profiles.*.skills]` swap them. Without `wake` only the person is called. With an adapter, propose
+    `wake = "Dev"` on its watch stages.
 
   Ask whether there are subtasks without code worth tracking by stages (approvals, waiting for others):
   add a route like `{stage = "Waiting", handler = "human", title = "Waiting for others"}`. Do not add

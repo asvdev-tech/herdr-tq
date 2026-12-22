@@ -156,12 +156,17 @@ bare = [
   {stage = "Review", handler = "watch", until = "prs_merged"},
   {stage = "Done", handler = "terminal"},
 ]
+wake = [
+  {stage = "Dev", handler = "agent"},
+  {stage = "Review", handler = "watch", until = "prs_merged", wake = "Dev"},
+  {stage = "Done", handler = "terminal"},
+]
 `
 	cfg, err := Load(write(t, base+"[profiles.work.skills]\nDev = \"team-dev\"\non_comments = \"team-pr\"\non_ci = \"team-ci\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, bare := cfg.Routes["r"], cfg.Routes["bare"]
+	r, bare, wake := cfg.Routes["r"], cfg.Routes["bare"], cfg.Routes["wake"]
 	for _, c := range []struct{ name, got, want string }{
 		{"stage in work", cfg.SkillFor("work", r[0]), "team-dev"},
 		{"on_comments in work", cfg.OnCommentsFor("work", r[1]), "team-pr"},
@@ -171,6 +176,9 @@ bare = [
 		{"on_ci in home", cfg.OnCIFor("home", r[1]), "tq/ci"},
 		{"route does not wake on review", cfg.OnCommentsFor("work", bare[1]), ""},
 		{"route does not wake on CI", cfg.OnCIFor("work", bare[1]), ""},
+		{"wake alone: comments", cfg.OnCommentsFor("home", wake[1]), "tq/pr"},
+		{"wake alone: CI", cfg.OnCIFor("home", wake[1]), "tq/ci"},
+		{"wake alone, profile skill", cfg.OnCIFor("work", wake[1]), "team-ci"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: %q, expected %q", c.name, c.got, c.want)

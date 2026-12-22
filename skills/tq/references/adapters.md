@@ -105,7 +105,9 @@ it; without it, an approval or a clean automated review with a green build and n
 ```
 
 A rollout that failed or was rolled back: `{"sub": "api", "failed": true, "version": "v42", "failure":
-"rolled back: health check"}` — the person is called right away, without waiting for the release timeout.
+"rolled back: health check", "url": "https://…"}` — the person is called right away, without waiting for
+the release timeout, or at a stage with `wake` the agent that wrote the code. `url` (optional) — the failed build or
+rollout: tq passes it on and asks `ci_log` for its digest.
 
 `images` answer:
 

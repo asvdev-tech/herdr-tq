@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -346,21 +347,21 @@ const (
 	SkillOnCI       = "on_ci"
 )
 
-// OnCommentsFor is the skill to wake the agent with on review comments; empty — the route does not wake.
+// OnCommentsFor is the skill for review comments, requested changes and conflicts; empty — the stage does not wake.
 func (c Config) OnCommentsFor(profile string, st model.Stage) string {
-	return c.wakeSkill(profile, SkillOnComments, st.OnComments)
+	return c.wakeSkill(profile, SkillOnComments, st, cmp.Or(st.OnComments, "tq/pr"))
 }
 
-// OnCIFor is the skill to wake the agent with on failed CI; empty — the route does not wake.
+// OnCIFor is the skill for failed builds and releases; empty — the stage does not wake.
 func (c Config) OnCIFor(profile string, st model.Stage) string {
-	return c.wakeSkill(profile, SkillOnCI, st.OnCI)
+	return c.wakeSkill(profile, SkillOnCI, st, cmp.Or(st.OnCI, "tq/ci"))
 }
 
-func (c Config) wakeSkill(profile, key, route string) string {
-	if s := c.Profiles[profile].Skills[key]; s != "" && route != "" {
-		return s
+func (c Config) wakeSkill(profile, key string, st model.Stage, route string) string {
+	if st.Wake == "" {
+		return ""
 	}
-	return route
+	return cmp.Or(c.Profiles[profile].Skills[key], route)
 }
 
 // AgentFor: the profile's agent for this stage, else the route stage's agent, else the profile agent.

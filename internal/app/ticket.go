@@ -89,7 +89,8 @@ func (a *App) RefreshTickets(ctx context.Context) []error {
 	return errs
 }
 
-// RemindRelease: a PR was merged long ago but the release has not started; releases are started by hand.
+// RemindRelease: a PR was merged long ago but the release has not started (releases are started by hand),
+// or it started long ago but has not rolled out.
 func (a *App) RemindRelease(ctx context.Context, timeout time.Duration) error {
 	if timeout <= 0 {
 		return nil
@@ -111,10 +112,16 @@ func (a *App) RemindRelease(ctx context.Context, timeout time.Duration) error {
 					continue
 				}
 				wait := model.Waits[st.Until]
-				if wait.Late == "" {
+				text := ""
+				switch {
+				case wait.Late != "":
+					text = wait.LateText(ago(now.Sub(s.StageEnteredAt)))
+				case st.StartAfter == model.StartAfterReleaseDeployed && s.Phase == model.PhaseWaiting:
+					// A rollout that failed unnoticed by the adapter would otherwise wait forever.
+					text = i18n.T("the release started %s ago, but it has not rolled out — check the rollout", ago(now.Sub(s.StageEnteredAt)))
+				default:
 					continue
 				}
-				text := wait.LateText(ago(now.Sub(s.StageEnteredAt)))
 				if _, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqReleaseLate, text, "late:"+s.StageEnteredAt.UTC().Format(time.RFC3339)); err != nil {
 					return err
 				}

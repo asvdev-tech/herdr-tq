@@ -16,9 +16,9 @@ board says *needs me*.
   board shows which agent works, which waits for you, which is done.
 - **Stages are config, not code.** Routes are lists of stages in TOML: who handles each one (you, an agent
   with a skill, the watcher) and what it waits for.
-- **The boring part is automatic.** The watcher sees merged PRs, failed CI and review comments, starts
-  the next stage, wakes the agent with the failed build or the comments, reminds you when a release is
-  late.
+- **The boring part is automatic.** The watcher sees merged PRs, failed CI and releases, review comments and
+  conflicts, starts the next stage, hands failures to the agent that wrote the code, reminds you when a
+  release is late.
 - **Works with your stack.** Built-in adapters for GitLab and GitHub; anything else — your deploy system,
   tracker, CI — is a small program that prints JSON.
 

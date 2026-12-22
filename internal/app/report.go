@@ -231,9 +231,9 @@ func closeAll(tx *store.Tx, t store.Task, s store.Subtask, kinds []model.Request
 	return nil
 }
 
-// resumeForReview brings back the code author with review comments or failed CI when its tab was closed:
-// Claude continues its old session, another agent starts over with the stage brief.
-func (a *App) resumeForReview(ctx context.Context, w wake) error {
+// resumeAuthor brings back the code author woken by a failure when its tab was closed: Claude continues
+// its old session, another agent starts over with the stage brief.
+func (a *App) resumeAuthor(ctx context.Context, w wake) error {
 	t, s, prev := w.task, w.sub, *w.resume
 	st, _ := a.cfg.Routes[s.Route].Stage(prev.Stage)
 	argv := a.cfg.AgentFor(t.Profile, st)

@@ -165,14 +165,15 @@ func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error 
 			if err != nil {
 				return err
 			}
-			w, err := a.autoReview(tx, t, s, facts, live)
+			review, err := a.autoReview(tx, t, s, facts, live)
 			if err != nil {
 				return err
 			}
-			if err := a.prProblems(tx, t, s, facts); err != nil {
+			problems, err := a.prProblems(tx, t, s, facts, live)
+			if err != nil {
 				return err
 			}
-			if w, ok := w.join(ci); ok {
+			if w, ok := joinWakes(review, problems, ci); ok {
 				wakes = append(wakes, w)
 			}
 			// Move only on a fresh merge: I may have returned a subtask with long-merged PRs to Dev myself.
@@ -185,13 +186,21 @@ func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error 
 		}
 		return nil
 	})
-	if err != nil || a.Runtime == nil || a.Runtime.Exec == nil {
+	if err != nil {
 		return err
+	}
+	return a.deliver(ctx, wakes)
+}
+
+// deliver sends the wake-ups after the transaction: a closed tab restarts its session.
+func (a *App) deliver(ctx context.Context, wakes []wake) error {
+	if a.Runtime == nil || a.Runtime.Exec == nil {
+		return nil
 	}
 	for _, w := range wakes {
 		w.text += a.ciDigest(ctx, w.builds)
 		if w.resume != nil {
-			if err := a.resumeForReview(ctx, w); err != nil {
+			if err := a.resumeAuthor(ctx, w); err != nil {
 				return i18n.Errorf("start agent %s/%s: %w", w.task.Key(), w.sub.Suffix, err)
 			}
 			continue
@@ -214,19 +223,22 @@ type wake struct {
 
 func (w wake) empty() bool { return w.terminal == "" && w.resume == nil }
 
-// join: one author for both reasons, as two wake-ups would reopen a closed tab twice. CI goes last so the
-// build digest appended at the end sits next to its links.
-func (w wake) join(ci wake) (wake, bool) {
-	switch {
-	case w.empty():
-		return ci, !ci.empty()
-	case ci.empty():
-		return w, true
+// joinWakes: one author for all reasons, as several wake-ups would reopen a closed tab several times. CI goes
+// last so the build digest appended at the end sits next to its links.
+func joinWakes(ws ...wake) (wake, bool) {
+	var out wake
+	for _, w := range ws {
+		switch {
+		case w.empty():
+		case out.empty():
+			out = w
+		default:
+			out.text += "\n\n" + w.text
+			out.reasons = append(out.reasons, w.reasons...)
+			out.builds = append(out.builds, w.builds...)
+		}
 	}
-	w.text += "\n\n" + ci.text
-	w.reasons = append(w.reasons, ci.reasons...)
-	w.builds = ci.builds
-	return w, true
+	return out, !out.empty()
 }
 
 // ciDigest summarizes failed builds; if unavailable, the links are enough and the agent looks itself.
@@ -299,8 +311,9 @@ func mergeable(f PRFact, reviewed bool) bool {
 		(reviewed && f.AutoReviewFindings == 0 || f.Review == "approved")
 }
 
-// prProblems: a conflict with the target branch or people asking for changes — a request to me, once per head.
-func (a *App) prProblems(tx *store.Tx, t store.Task, s store.Subtask, facts []PRFact) error {
+// prProblems: a conflict with the target branch or people asking for changes — a request to me, once per head;
+// a stage with wake also wakes the code author.
+func (a *App) prProblems(tx *store.Tx, t store.Task, s store.Subtask, facts []PRFact, live map[string]bool) (wake, error) {
 	checks := []struct {
 		kind model.RequestKind
 		text func(prs string) string
@@ -311,6 +324,9 @@ func (a *App) prProblems(tx *store.Tx, t store.Task, s store.Subtask, facts []PR
 		{model.ReqChanges, func(prs string) string { return i18n.T("Reviewers asked for changes: %s", prs) },
 			func(f PRFact) bool { return f.Review == "changes" }},
 	}
+	st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
+	skill := a.cfg.OnCommentsFor(t.Profile, st)
+	var out wake
 	for _, c := range checks {
 		var prs []string
 		heads := ""
@@ -322,15 +338,25 @@ func (a *App) prProblems(tx *store.Tx, t store.Task, s store.Subtask, facts []PR
 		}
 		if len(prs) == 0 {
 			if _, err := tx.CloseRequests(t.ID, &s.ID, c.kind); err != nil {
-				return err
+				return wake{}, err
 			}
 			continue
 		}
-		if _, err := tx.OpenRequestOnce(t.ID, &s.ID, c.kind, c.text(strings.Join(prs, ", ")), string(c.kind)+heads); err != nil {
-			return err
+		text := c.text(strings.Join(prs, ", "))
+		created, err := tx.OpenRequestOnce(t.ID, &s.ID, c.kind, text, string(c.kind)+heads)
+		if err != nil {
+			return wake{}, err
 		}
+		if !created || skill == "" {
+			continue
+		}
+		w, err := a.wakeAuthor(tx, t, s, live, c.kind, withSkill(text, a.skillRef(t.Profile, skill)), nil)
+		if err != nil {
+			return wake{}, err
+		}
+		out, _ = joinWakes(out, w)
 	}
-	return nil
+	return out, nil
 }
 
 // wakeAuthor wakes whoever wrote the code (it remembers why) and closes the kind request. A closed tab is
@@ -398,7 +424,15 @@ func (a *App) author(tx *store.Tx, s store.Subtask) (store.Run, error) {
 // ApplyRelease moves subtasks on release facts: a start moves on from waiting for release, a rollout
 // starts the post-release check (an agent, or a request to me if I check myself).
 func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) error {
-	return a.store.Write(ctx, func(tx *store.Tx) error {
+	var woken wake
+	var live map[string]bool
+	if f.Failed { // only a failure wakes anyone; checking tabs on every pass would be wasted hc calls
+		var err error
+		if live, err = a.liveAuthors(ctx, taskID); err != nil {
+			return err
+		}
+	}
+	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		t, err := tx.TaskByID(taskID)
 		if err != nil {
 			return err
@@ -409,11 +443,25 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 		}
 		if f.Failed {
 			text := i18n.T("Release failed: %s", cmp.Or(f.Failure, i18n.T("the adapter gave no reason")))
+			var builds []Build
+			if f.URL != "" {
+				text += "\n- " + f.URL
+				builds = []Build{{Name: f.Version, URL: f.URL}}
+			}
 			created, err := tx.OpenRequestOnce(t.ID, &s.ID, model.ReqReleaseFail, text, "failed:"+f.Version)
 			if err != nil || !created {
 				return err
 			}
-			return tx.AddEvent(t.ID, &s.ID, a.Actor, "release.failed", payload(map[string]any{"version": f.Version, "failure": f.Failure}))
+			if err := tx.AddEvent(t.ID, &s.ID, a.Actor, "release.failed", payload(map[string]any{"version": f.Version, "failure": f.Failure, "url": f.URL})); err != nil {
+				return err
+			}
+			st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
+			skill := a.cfg.OnCIFor(t.Profile, st)
+			if skill == "" {
+				return nil
+			}
+			woken, err = a.wakeAuthor(tx, t, s, live, model.ReqReleaseFail, withSkill(text, a.skillRef(t.Profile, skill)), builds)
+			return err
 		}
 		if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqReleaseFail); err != nil {
 			return err
@@ -454,6 +502,10 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 		}
 		return nil
 	})
+	if err != nil || woken.empty() {
+		return err
+	}
+	return a.deliver(ctx, []wake{woken})
 }
 
 // ciFailure: the build of the subtask PR head failed — a request to me with build links; a stage with on_ci
@@ -487,7 +539,7 @@ func (a *App) ciFailure(tx *store.Tx, t store.Task, s store.Subtask, prs []store
 	if err != nil || !created || skill == "" {
 		return wake{}, err
 	}
-	return a.wakeAuthor(tx, t, s, live, model.ReqCIFailed, text+"\n\n"+i18n.T("Sort it out with the skill %s.", a.skillRef(t.Profile, skill)), builds)
+	return a.wakeAuthor(tx, t, s, live, model.ReqCIFailed, withSkill(text, a.skillRef(t.Profile, skill)), builds)
 }
 
 // advanceOnMerge: all subtask PRs are closed and at least one is merged, so the subtask leaves the merge
@@ -563,6 +615,10 @@ func (a *App) terminalLive(ctx context.Context, term string) bool {
 	}
 	st, err := a.Runtime.Exec.State(ctx, term)
 	return err == nil && st.Live
+}
+
+func withSkill(text, skill string) string {
+	return text + "\n\n" + i18n.T("Sort it out with the skill %s.", skill)
 }
 
 func reviewText(skill string, findings []string) string {
