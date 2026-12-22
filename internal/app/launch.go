@@ -439,10 +439,17 @@ func (a *App) openTab(ctx context.Context, t store.Task, s store.Subtask, st mod
 		rc = "" // a one-off agent (reviewer) needs no Remote Control: it reports and closes
 	}
 	var dirs []string
+	agent := a.cfg.AgentFor(t.Profile, st)
 	if dir, err := a.taskDir(ctx, t.ID); err == nil {
+		// Claude asks at launch about every untrusted --add-dir; tq created the task folder, so it trusts it.
+		if agents.IsClaude(agent) {
+			if err := a.trustFolder(dir); err != nil {
+				return agents.Handle{}, "", i18n.Errorf("mark %s as trusted: %w", dir, err)
+			}
+		}
 		dirs = append(dirs, dir)
 	}
-	argv, session := a.launchArgv(a.cfg.AgentFor(t.Profile, st), t, rc, resume, st.Background, dirs...)
+	argv, session := a.launchArgv(agent, t, rc, resume, st.Background, dirs...)
 	h, err := a.Runtime.Exec.Start(ctx, agents.Spec{
 		Name: spaceName(t, s), Space: s.Space, Tab: stageTitle(st), Folder: folder,
 		Argv: argv, Task: task, Background: st.Background,

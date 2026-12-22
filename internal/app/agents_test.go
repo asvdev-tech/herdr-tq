@@ -253,6 +253,9 @@ func TestTrustedRepoMarksWorktree(t *testing.T) {
 	if trusted(a.start().Worktree) {
 		t.Fatal("without --trust tq must not touch Claude trust")
 	}
+	if dir := must(h.a.TaskDir(h.ctx, "PROJ-11"))(t); !trusted(dir) {
+		t.Fatal("the task folder goes to the stage agent as --add-dir: tq created it, so Claude must not ask")
+	}
 	must(h.a.UpdateSub(h.ctx, "PROJ-11", "b", SubPatch{Repo: new(h.repo()), Trust: true}))(t)
 	if !trusted(b.start().Worktree) {
 		t.Fatal("a worktree of a trusted repository must become trusted for Claude")
