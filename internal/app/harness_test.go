@@ -49,7 +49,7 @@ func (f *fakeExec) base() *fakeExec { return f }
 
 func (h *harness) repo() string { return gitRepo(h) }
 
-// sub adds a subtask (suffix "a" by default), creating task key if it does not exist yet.
+// sub adds a subtask (suffix "a" by default, a clone on a code route), creating task key if it does not exist yet.
 func (h *harness) sub(key string, spec SubSpec) *subH {
 	h.Helper()
 	must(h.a.NewTask(h.ctx, "X", key, ""))(h)

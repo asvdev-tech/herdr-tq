@@ -99,11 +99,14 @@ func (s Stage) Observes() bool { return s.Background || s.StartAfter != "" }
 // InTaskDir: the agent works in the task folder, not in a worktree.
 func (s Stage) InTaskDir() bool { return s.Workdir == WorkdirTask }
 
+// InWorktree: the agent works in a worktree of the subtask's repository — in a tab, not in the task folder.
+func (s Stage) InWorktree() bool { return !s.Background && !s.InTaskDir() }
+
 // NeedsRepo: the route works with code — an agent in a worktree, a push, or a watcher waiting for a PR or
 // a release; its subtasks cannot be without a repository.
 func (r Route) NeedsRepo() bool {
 	return slices.ContainsFunc(r, func(s Stage) bool {
-		return s.Handler == HandlerWatch || s.Push || (s.Handler == HandlerAgent && !s.Background && !s.InTaskDir())
+		return s.Handler == HandlerWatch || s.Push || (s.Handler == HandlerAgent && s.InWorktree())
 	})
 }
 

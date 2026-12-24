@@ -246,7 +246,6 @@ func TestTrustedRepoMarksWorktree(t *testing.T) {
 	b := h.sub("PROJ-11", SubSpec{Suffix: "b", Skip: []string{"Research"}})
 	a.move("Dev")
 	b.move("Dev")
-	must(h.a.UpdateSub(h.ctx, "PROJ-11", "a", SubPatch{Repo: new(h.repo()), Trust: false}))(t)
 	if trusted(a.start().Worktree) {
 		t.Fatal("without --trust tq must not touch Claude trust")
 	}

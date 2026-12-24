@@ -101,7 +101,7 @@ func TestEditRewritesWholeTask(t *testing.T) {
 func TestEditRouteResearchToDev(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	s := h.sub("PROJ-72", SubSpec{Suffix: "r", Route: "research", Repo: h.repo()})
+	s := h.sub("PROJ-72", SubSpec{Suffix: "r", Route: "research"})
 	s.move("Research")
 	research := s.start()
 	research.report("success", "decision in RESEARCH.md")

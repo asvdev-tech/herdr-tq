@@ -87,7 +87,7 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 			return usage("stage %s is not handled by an agent", s.Stage)
 		case len(a.cfg.AgentFor(t.Profile, st)) == 0:
 			return usage("profile %s has no agent command (agent)", t.Profile)
-		case !st.Background && !st.InTaskDir() && s.Repo == "" && s.Worktree == "":
+		case st.InWorktree() && s.Repo == "" && s.Worktree == "":
 			return usage("subtask %s/%s has no repository: tq sub update %s/%s --repo <path to clone>", t.Key(), s.Suffix, t.Key(), s.Suffix)
 		}
 		if _, err := tx.ActiveRun(s.ID); err == nil {
@@ -112,7 +112,7 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 		if folder, err = a.taskDir(ctx, t.ID); err != nil {
 			return fail(err)
 		}
-	} else if !st.Background && folder == "" {
+	} else if st.InWorktree() && folder == "" {
 		if folder, err = a.git().Worktree(ctx, config.Expand(s.Repo), config.Expand(a.cfg.WorktreesDir), branch); err != nil {
 			return fail(err)
 		}
@@ -186,7 +186,7 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 			return err
 		}
 		wt := s.Worktree
-		if !st.Background && !st.InTaskDir() {
+		if st.InWorktree() {
 			wt, s.Branch = folder, branch
 		}
 		if err := tx.UpdateSubWorkspace(s.ID, s.Branch, wt, model.PhaseRunning); err != nil {
@@ -205,7 +205,7 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 		return err
 	})
 	out.Suffix, out.Run, out.Terminal, out.Brief = s.Suffix, run.ID, h.Terminal, briefPath
-	if !st.Background && !st.InTaskDir() {
+	if st.InWorktree() {
 		out.Worktree = folder
 	}
 	return out, err
@@ -291,7 +291,7 @@ func (a *App) brief(ctx context.Context, t store.Task, s store.Subtask, st model
 	}
 	if st.InTaskDir() {
 		b.WriteString("- " + i18n.T("You work in the task folder, there is no repository at this stage.") + "\n")
-	} else if !st.Background {
+	} else if st.InWorktree() {
 		b.WriteString("- " + i18n.T("Working directory `%s`, branch `%s` — do not rename it: the board finds the PR by it.", folder, branch) + "\n")
 		if len(me.Worktrees) > 1 {
 			b.WriteString("- " + i18n.T("Other repositories of the subtask, same branch: `%s`.", strings.Join(me.Worktrees[1:], "`, `")) + "\n")
