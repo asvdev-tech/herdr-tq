@@ -76,7 +76,7 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 				if len(v.Subtasks[i].Worktrees) > 0 || len(tabs) > 0 {
 					withAgents = append(withAgents, waiting{task: len(out.Tasks) - 1, s: s, runs: tabs})
 				}
-				if s.Status == model.SubActive && s.Phase == model.PhaseReady && st.Handler == model.HandlerAgent && s.Worktree != "" {
+				if s.Status == model.SubActive && s.Phase == model.PhaseReady && st.Handler == model.HandlerAgent && (s.Worktree != "" || st.InTaskDir()) {
 					idle = append(idle, waiting{task: len(out.Tasks) - 1, s: s, stage: st})
 				}
 			}

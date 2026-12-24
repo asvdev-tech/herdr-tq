@@ -407,11 +407,8 @@ func (a *App) repoTrusted(ctx context.Context, repo string) bool {
 // previousTab is the tab whose session the stage continues: the continue stage's or its own previous one
 // (back for rework); a one-off agent is always fresh. live means the tab is still open.
 func (a *App) previousTab(ctx context.Context, s store.Subtask, st model.Stage, runID int64, folder string) (store.Run, bool) {
-	// The session is resumed only from the folder it ran in: the worktree, or the task folder.
-	here := s.Worktree != "" && s.Worktree == folder
-	if st.InTaskDir() {
-		here = folder != ""
-	}
+	// A session is resumed only from the folder it ran in; the task folder is the same for the whole task.
+	here := st.InTaskDir() || (s.Worktree != "" && s.Worktree == folder)
 	if st.Background || !here || (st.Continue == "" && a.oneOff(s.Route, st)) {
 		return store.Run{}, false
 	}

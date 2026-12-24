@@ -1045,6 +1045,15 @@ func TestTaskDirStage(t *testing.T) {
 	if tabs := s.card().AgentTabs; !slices.Equal(tabs, []string{run.Terminal}) {
 		t.Fatalf("the board offers to close the agent it started: %v", tabs)
 	}
+	// Back for rework with the session still open: the board offers it, --attach takes it.
+	s.move("Accept", "draft ready")
+	s.move("Draft", "redo the summary")
+	if tab := s.card().SessionTab; tab != run.Terminal {
+		t.Fatalf("the board must see the open Draft session: %q", tab)
+	}
+	if got := s.attach(); got.Terminal != run.Terminal {
+		t.Fatalf("--attach: the same tab: %+v", got.RunStarted)
+	}
 }
 
 // A subtask on a code route left without a repository from before: I get a request, and it closes once
