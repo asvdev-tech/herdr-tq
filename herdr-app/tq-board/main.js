@@ -323,9 +323,9 @@ export default class Board extends View {
     cx.timer.every(60000, (cx) => this.reload(cx));
   }
 
-  // gpui takes a placeholder only at creation, so inputs are rebuilt when the language changes.
+  // gpui takes a placeholder only at creation, so inputs are rebuilt when the language changes. The old ones are
+  // not released: Herdr app draws one more frame with them, and a released state fails that render.
   makeInputs() {
-    for (const st of [this.reason, this.obsEdit, this.titleEdit, this.search, ...Object.values(this.answers ?? {})]) st?.release();
     this.reason = InputState.new({ placeholder: tr("Why") });
     this.reason.on("submit", (_e, cx) => this.confirmModal(cx));
     this.obsEdit = TextareaState.new({ rows: 3, placeholder: tr("What to check: metrics, logs, observation window") });
@@ -1127,9 +1127,7 @@ export default class Board extends View {
       st.on("submit", (_e, cx) => this.answer(cx, id));
       this.answers[id] = st;
     }
-    for (const id of Object.keys(this.answers)) {
-      if (!open.has(Number(id))) { this.answers[id].release(); delete this.answers[id]; }
-    }
+    for (const id of Object.keys(this.answers)) if (!open.has(Number(id))) delete this.answers[id];
   }
 
   answer(cx, id) {
