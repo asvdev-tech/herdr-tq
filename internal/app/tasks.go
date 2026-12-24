@@ -266,6 +266,7 @@ func (a *App) CheckPromote(ctx context.Context, taskRef string, n int, suffix, r
 func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, error) {
 	var out TaskView
 	deliverTo := ""
+	var decided *moved
 	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		r, err := tx.RequestByID(id)
 		if err != nil {
@@ -288,6 +289,16 @@ func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, e
 					deliverTo = run.Terminal
 				}
 			}
+			// After the round limit my answer is what the agent does next: its stage starts with it.
+			if r.Kind == model.ReqRounds && r.SubID != nil && strings.TrimSpace(answer) != "" {
+				s, err := tx.SubByID(*r.SubID)
+				if err != nil {
+					return err
+				}
+				if st, _ := a.cfg.Routes[s.Route].Stage(s.Stage); s.Status == model.SubActive && st.Handler == model.HandlerAgent {
+					decided = &moved{t.Key(), s.Suffix, s.Stage}
+				}
+			}
 			// "Check it yourself" and "look at the result": my answer is the acceptance, so the subtask moves on.
 			if (r.Kind == model.ReqCheckMe || r.Kind == model.ReqResult) && r.SubID != nil {
 				s, err := tx.SubByID(*r.SubID)
@@ -304,6 +315,13 @@ func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, e
 		out, err = a.taskView(tx, t)
 		return err
 	})
+	if err == nil && decided != nil {
+		var started RunStarted
+		if started, err = a.startAgent(ctx, decided.task, decided.suffix, startContinue, strings.TrimSpace(answer)); err == nil {
+			out = started.Task
+		}
+		return out, err
+	}
 	if err == nil && deliverTo != "" && a.Runtime != nil && a.Runtime.Exec != nil {
 		text := answer
 		if text == "" {

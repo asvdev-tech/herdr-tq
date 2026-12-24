@@ -48,7 +48,8 @@ Read the whole config first.
     subtask's repository. A route with a worktree agent, a push or a watch stage works with code, and tq
     does not create its subtasks without `--repo`;
   - `continue = "Dev"` — the agent continues that stage's session; `on_changes = "Dev"` + `max_rounds` — where
-    a "changes" outcome returns and how many rounds before the person is called; `optional` — the stage can
+    a "changes" outcome returns and how many rounds before the person is called (then the subtask waits there
+    unstarted, and the person's answer to the request becomes that agent's task); `optional` — the stage can
     be skipped per subtask; `requires = "check"` — needs a post-release check; `start_after =
     "release_deployed"` — the agent starts after the rollout;
   - `wake = "Dev"` on a stage where something can break after the agent handed work over (PR review,

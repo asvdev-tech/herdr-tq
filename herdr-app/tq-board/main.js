@@ -195,6 +195,8 @@ function palette(t) {
 }
 
 const toneColor = (t, tone) => t[tone] ?? t.answer;
+// An answer to these goes to the agent: its question, or what to do after the review round limit.
+const answerable = (r) => r.kind === "question" || r.kind === "rounds";
 const kindTitle = (kind) => (kind === "question" ? tr("agent question") : kind.startsWith("notice_") ? tr("adapter notice") : kind);
 
 function tint(color, alpha) {
@@ -974,10 +976,10 @@ export default class Board extends View {
     else if (r.body?.terminal) goToTab(r.body.terminal);
   }
 
-  // Answer fields for agent questions: InputState cannot be created during render, so it happens after load.
+  // Answer fields: InputState cannot be created during render, so it happens after load.
   syncAnswers() {
     const open = new Set();
-    for (const task of this.board?.tasks ?? []) for (const r of task.requests ?? []) if (r.kind === "question") open.add(r.id);
+    for (const task of this.board?.tasks ?? []) for (const r of task.requests ?? []) if (answerable(r)) open.add(r.id);
     this.answers ??= {};
     for (const id of open) {
       if (this.answers[id]) continue;
@@ -997,12 +999,13 @@ export default class Board extends View {
 
   requestBox(t, task, r) {
     const sub = r.sub && task.subtasks.find((s) => s.suffix === r.sub);
-    const terminal = sub?.run?.status === "running" ? sub.run.terminal : "";
+    // No run after the round limit: the stage's open session is where to answer in the tab.
+    const terminal = sub?.run?.status === "running" ? sub.run.terminal : sub?.session_tab ?? "";
     const color = toneColor(t, r.tone);
     const box = v_flex().p(8).gap(6).rounded(6).bg(tint(color, 0.1)).border_1().border_color(tint(color, 0.4))
       .child(div().text_size(11).text_color(color).child(r.sub ? `${r.sub} · ${kindTitle(r.kind)}` : kindTitle(r.kind)))
       .child(this.text(`req-${r.id}`, r.text, 12, t.foreground));
-    const st = r.kind === "question" ? this.answers?.[r.id] : null;
+    const st = answerable(r) ? this.answers?.[r.id] : null;
     if (st) {
       box.child(div().id(`answer-${r.id}`).on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); st.focus(); })
         .child(this.input(t, st)));

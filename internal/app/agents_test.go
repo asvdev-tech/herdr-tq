@@ -381,6 +381,8 @@ func TestReviewFindingsGoToManuallyOpenedSession(t *testing.T) {
 	}
 }
 
+// Out of rounds the subtask goes back to Dev without starting; my answer becomes the Dev agent's task in its
+// session, and the count starts over after my decision.
 func TestReviewRoundsLimit(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -392,11 +394,38 @@ func TestReviewRoundsLimit(t *testing.T) {
 		if round <= 2 && rep.To != "Dev" {
 			t.Fatalf("round %d: back to Dev, not %q", round, rep.To)
 		}
-		if round == 3 {
-			if k := h.requests("PROJ-17"); rep.To != "" || !slices.Equal(k, []string{"rounds"}) || s.view().Stage != "Self-review" {
-				t.Fatalf("after the round limit it comes to me: %+v %v", rep, k)
-			}
-		}
+	}
+	v := h.show("PROJ-17")
+	if len(v.Requests) != 1 || v.Requests[0].Kind != model.ReqRounds || s.view().Stage != "Dev" || s.view().Phase != "ready" {
+		t.Fatalf("after the round limit: back to Dev, not started, a request to me: %s %s %+v", s.view().Stage, s.view().Phase, v.Requests)
+	}
+	starts, _ := h.started()
+	must(h.a.Resolve(h.ctx, v.Requests[0].ID, "skip the naming comments, fix the race"))(t)
+	if n, _ := h.started(); n != starts || !strings.Contains(h.last(dev.Terminal), "fix the race") || s.view().Phase != "running" {
+		t.Fatalf("my answer goes to the live Dev session: starts %d→%d, phase %s, sent %q", starts, n, s.view().Phase, h.last(dev.Terminal))
+	}
+	dev.report("success", "race fixed")
+	if rep := dev.report("changes", "one more"); rep.To != "Dev" {
+		t.Fatalf("after my decision the rounds start over: %+v", rep)
+	}
+}
+
+// After the round limit I told the agent in its tab what to do; it reports from its worktree without a run,
+// and tq takes the report as its open session's.
+func TestReportFromOpenSessionWithoutRun(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.inDev("PROJ-19", SubSpec{Skip: []string{"Research"}})
+	dev := s.start()
+	for range 3 {
+		dev.report("success", "fixed")
+		dev.report("changes", "still wrong")
+	}
+	if rep := dev.report("success", "fixed as told in the tab"); rep.To != "Self-review" {
+		t.Fatalf("the report of the open Dev session moves the subtask on: %+v", rep)
+	}
+	if reqs := h.requests("PROJ-19"); len(reqs) != 0 {
+		t.Fatalf("the agent went on, the round request is closed: %v", reqs)
 	}
 }
 

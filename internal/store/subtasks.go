@@ -419,9 +419,13 @@ func (t *Tx) SetRunSession(id int64, session string) error {
 	return err
 }
 
-func (t *Tx) CountRuns(subID int64, stage string, outcome model.Outcome) (int, error) {
+// CountRounds counts "changes" runs of the stage since my last decision on the round limit: the run its request
+// was opened on.
+func (t *Tx) CountRounds(subID int64, stage string) (int, error) {
 	var n int
-	err := t.queryRow(`SELECT COUNT(*) FROM runs WHERE sub_id = ? AND stage = ? AND outcome = ?`, subID, stage, outcome).Scan(&n)
+	err := t.queryRow(`SELECT COUNT(*) FROM runs WHERE sub_id = ? AND stage = ? AND outcome = ?
+		AND id > COALESCE((SELECT MAX(run_id) FROM requests WHERE sub_id = ? AND kind = ?), 0)`,
+		subID, stage, model.Changes, subID, model.ReqRounds).Scan(&n)
 	return n, err
 }
 

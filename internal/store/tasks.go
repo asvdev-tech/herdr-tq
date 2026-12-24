@@ -353,6 +353,13 @@ func (t *Tx) InsertQuestion(taskID, subID, runID int64, text string) (int64, err
 	return res.LastInsertId()
 }
 
+// InsertRunRequest is a request about a run's outcome, tied to that run.
+func (t *Tx) InsertRunRequest(taskID, subID, runID int64, kind model.RequestKind, text string) error {
+	_, err := t.exec(`INSERT INTO requests (task_id, sub_id, run_id, kind, text, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		taskID, subID, runID, kind, text, fmtTime(t.now))
+	return err
+}
+
 func (t *Tx) SetTicketStatus(taskID int64, status string) error {
 	_, err := t.exec(`UPDATE tasks SET ticket_status = ? WHERE id = ?`, status, taskID)
 	return err

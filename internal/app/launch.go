@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"go.asvdev.tech/herdr-tq/internal/agents"
 	"go.asvdev.tech/herdr-tq/internal/config"
@@ -26,7 +27,7 @@ type RunStarted struct {
 
 // StartAgent starts the agent of the subtask's current stage: worktree, brief, tab or background.
 func (a *App) StartAgent(ctx context.Context, taskRef, suffix string) (RunStarted, error) {
-	return a.startAgent(ctx, taskRef, suffix, startContinue)
+	return a.startAgent(ctx, taskRef, suffix, startContinue, "")
 }
 
 // moved is a subtask an agent's report or the watcher moved to stage, not me.
@@ -69,9 +70,53 @@ func (a *App) autostartAll(ctx context.Context, ms []moved) {
 	}
 }
 
+// adopt: the agent was told in its tab what to do while it had no run (after the round limit, a failure) and now
+// reports from its worktree; its open session of the current stage becomes the stage's run.
+func (a *App) adopt(ctx context.Context, cwd string) int64 {
+	if a.Runtime == nil || a.Runtime.Exec == nil || cwd == "" {
+		return 0
+	}
+	var s store.Subtask
+	var st model.Stage
+	if err := a.store.Read(ctx, func(tx *store.Tx) error {
+		var err error
+		if s, err = tx.SubByWorktree(cwd); err != nil {
+			return err
+		}
+		if _, err := tx.ActiveRun(s.ID); err == nil {
+			return errors.New("has a run")
+		}
+		st, _ = a.cfg.Routes[s.Route].Stage(s.Stage)
+		return nil
+	}); err != nil || s.Status != model.SubActive || st.Handler != model.HandlerAgent || !st.InWorktree() ||
+		(s.Phase != model.PhaseReady && s.Phase != model.PhaseFailed) {
+		return 0
+	}
+	prev, live := a.previousTab(ctx, s, st, 0, s.Worktree)
+	if !live {
+		return 0
+	}
+	var id int64
+	err := a.store.Write(ctx, func(tx *store.Tx) error {
+		run, err := tx.InsertRun(store.Run{SubID: s.ID, Stage: s.Stage, Mode: model.RunTab, Agent: prev.Agent, Terminal: prev.Terminal, Session: prev.Session})
+		if err != nil {
+			return err
+		}
+		id = run.ID
+		if err := tx.SetSubPhase(s.ID, model.PhaseRunning); err != nil {
+			return err
+		}
+		return tx.AddEvent(s.TaskID, &s.ID, a.Actor, "agent.attached", payload(map[string]any{"run": run.ID, "terminal": prev.Terminal, "stage": s.Stage, "by": "report"}))
+	})
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
 // StartFresh opens a new session in a new tab even if the stage has a session to continue.
 func (a *App) StartFresh(ctx context.Context, taskRef, suffix string) (RunStarted, error) {
-	return a.startAgent(ctx, taskRef, suffix, startFresh)
+	return a.startAgent(ctx, taskRef, suffix, startFresh, "")
 }
 
 type startMode int
@@ -102,10 +147,11 @@ func (a *App) AttachAgent(ctx context.Context, taskRef, suffix string) (RunStart
 	if _, live := a.previousTab(ctx, s, st, 0, s.Worktree); !live {
 		return RunStarted{}, usage("stage %s has no open agent session — start the agent: tq run %s/%s", s.Stage, taskRef, suffix)
 	}
-	return a.startAgent(ctx, taskRef, suffix, startAttach)
+	return a.startAgent(ctx, taskRef, suffix, startAttach, "")
 }
 
-func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode startMode) (RunStarted, error) {
+// decision is what I told the agent to do, added to its brief or to the message in its live session.
+func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode startMode, decision string) (RunStarted, error) {
 	var out RunStarted
 	if a.Runtime == nil || a.Runtime.Exec == nil {
 		return out, errNoRuntime
@@ -181,6 +227,11 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 	if err != nil {
 		return fail(err)
 	}
+	said := ""
+	if decision != "" {
+		said = "\n\n" + i18n.T("The human's decision: %s", decision)
+		brief += said
+	}
 	if err := os.MkdirAll(a.Runtime.RunsDir, 0o755); err != nil {
 		return fail(err)
 	}
@@ -201,7 +252,7 @@ func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode start
 		if mode == startAttach {
 			text = attachText(t, s, st, a.skillRef(t.Profile, a.cfg.SkillFor(t.Profile, st)), briefPath)
 		}
-		if err := a.Runtime.Exec.Send(ctx, prev.Terminal, text); err != nil {
+		if err := a.Runtime.Exec.Send(ctx, prev.Terminal, text+said); err != nil {
 			return fail(err)
 		}
 		h = agents.Handle{Terminal: prev.Terminal}
