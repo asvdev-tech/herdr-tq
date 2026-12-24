@@ -18,7 +18,6 @@ func init() {
 		"code was merged %s ago, but there is still no build with it in the artifact storage — check the default branch build": "код влит %s назад, а сборки с ним в хранилище артефактов так и нет — проверьте сборку default-ветки",
 		"waiting for image publication": "ждёт публикации образа",
 		"image published: %s":           "образ опубликован: %s",
-		"waiting for an event":          "ждёт события",
 		"event: %s":                     "событие: %s",
 		"waiting for %s":                "ждёт: %s",
 		"code was merged %s ago, but the image never appeared in the registry — check the build":    "код влит %s назад, а образ так и не появился в реестре — проверьте сборку",

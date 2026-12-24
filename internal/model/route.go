@@ -67,7 +67,7 @@ var Waits = map[string]Wait{
 		Late: "code was merged %s ago, but there is still no build with it in the artifact storage — check the default branch build"},
 	UntilImagePublished: {Label: "waiting for image publication", Moved: "image published: %s",
 		Late: "code was merged %s ago, but the image never appeared in the registry — check the build"},
-	UntilSignal: {Label: "waiting for an event", Moved: "event: %s"},
+	UntilSignal: {Moved: "event: %s"}, // no Label: the board shows the signal name instead
 }
 
 type Stage struct {

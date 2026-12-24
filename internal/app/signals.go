@@ -34,9 +34,7 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 			if err != nil {
 				return err
 			}
-			route := a.cfg.Routes[s.Route]
-			st, _ := route.Stage(s.Stage)
-			if s.Status != model.SubActive || st.Until != model.UntilSignal || st.Signal != f.Name {
+			if !a.awaits(s, f.Name) {
 				continue
 			}
 			if f.Failed {
@@ -49,13 +47,10 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 				}
 				continue
 			}
-			if !f.Done {
-				continue
-			}
 			if _, err := tx.CloseRequests(t.ID, &s.ID, model.ReqSignalFailed); err != nil {
 				return err
 			}
-			if next, ok := route.Next(s.Stage, s.Skipped); ok {
+			if next, ok := a.cfg.Routes[s.Route].Next(s.Stage, s.Skipped); ok {
 				if _, err := a.moveTx(tx, t, s, next.Name, model.Waits[model.UntilSignal].MovedText(cmp.Or(f.Text, f.Name))); err != nil {
 					return err
 				}
@@ -67,6 +62,11 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 		return err
 	}
 	return a.deliver(ctx, wakes)
+}
+
+func (a *App) awaits(s store.Subtask, signal string) bool {
+	st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
+	return s.Status == model.SubActive && st.Until == model.UntilSignal && st.Signal == signal
 }
 
 // signalFailed: once per failure text, as the adapter repeats it every pass.
@@ -95,7 +95,7 @@ func (a *App) Signal(ctx context.Context, taskRef, suffix string, f SignalFact) 
 		if t, s, err = a.taskSub(tx, taskRef, suffix); err != nil {
 			return err
 		}
-		if st, _ := a.cfg.Routes[s.Route].Stage(s.Stage); s.Status != model.SubActive || st.Until != model.UntilSignal || st.Signal != f.Name {
+		if !a.awaits(s, f.Name) {
 			return usage("%s/%s is at stage %s and does not wait for signal %s", t.Key(), s.Suffix, s.Stage, f.Name)
 		}
 		return nil
