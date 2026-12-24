@@ -54,11 +54,12 @@ command palette — *tq: task board* (or ⌘⇧B).
 | Open the board over the window | ⌘⇧B | Super+Shift+B |
 | Tasks view | ⌘1 | Super+1 |
 | Subtasks view | ⌘2 | Super+2 |
+| Search the board: subtasks on Subtasks, tasks and their subtask titles on Tasks | ⌘F | Super+F |
 | Send a reply, a reason or a new title | Enter | Enter |
-| Close the dialog, then the edit, then the panel | Esc | Esc |
+| Leave the search field, close the dialog, the edit, the panel; then clear the search and close the board | Esc | Esc |
 
 `tq setup` binds ⌘⇧B only if the key is free in Herdr app's `keys.json`; otherwise it says so, and you
-can bind `mod.open:tq-board` to a key of your own. ⌘1 and ⌘2 work while the board has focus and leave
+can bind `mod.open:tq-board` to a key of your own. ⌘1, ⌘2 and ⌘F work while the board has focus and leave
 Herdr app's tab switching alone elsewhere.
 
 ## How it works

@@ -31,6 +31,8 @@ const RU = {
   "Why": "Почему",
   "What to check: metrics, logs, observation window": "Что проверить: метрики, логи, окно наблюдения",
   "Title": "Заголовок",
+  "Search": "Поиск",
+  "Nothing found": "Ничего не найдено",
   "Answer to the agent": "Ответ агенту",
   "tq board: exit code {0}": "tq board: код {0}",
   "Left untouched: {0}": "Не тронуто: {0}",
@@ -200,10 +202,14 @@ const md = (text) => String(text ?? "").split(/(https?:\/\/[^\s)>\]]+)/).map((pa
 const tildePath = (p) => (p.startsWith(home()) ? "~" + p.slice(home().length) : p);
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+function closeBoard() {
+  try { closeOverlay(props()?.overlay ?? "tq-board"); } catch { /* board is open as a tab, not an overlay */ }
+}
+
 // An overlay board must close, otherwise it hides the agent tab we switch to.
 function goToTab(terminal) {
   run("pane.focus", { terminal });
-  try { closeOverlay(props()?.overlay ?? "tq-board"); } catch { /* board is open as a tab, not an overlay */ }
+  closeBoard();
 }
 
 function openUrl(url) {
@@ -248,6 +254,9 @@ const kindTitles = {
 const kindTitle = (kind) => (kind.startsWith("notice_") ? tr("adapter notice") : kindTitles[kind]?.() ?? kind);
 // Signal names and paths have no spaces: let them wrap at _ . / - instead of in the middle of a word.
 const breakable = (text) => text.replace(/([_./-])/g, "$1\u200b");
+const found = (q, ...texts) => texts.some((x) => x && x.toLowerCase().includes(q));
+// What a subtask card shows; the search also looks into the note, which it does not.
+const cardText = (task, s) => [`${task.key}/${s.suffix}`, s.title, s.state?.text];
 
 function tint(color, alpha) {
   if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return color;
@@ -283,6 +292,7 @@ export default class Board extends View {
     cx.bind_keys([
       { keystroke: "cmd-1", action: "tq_board::show_tasks", context: "TqBoard" },
       { keystroke: "cmd-2", action: "tq_board::show_subtasks", context: "TqBoard" },
+      { keystroke: "cmd-f", action: "tq_board::search", context: "TqBoard" },
     ]);
     const p = props() ?? {};
     this.demo = p.demo === true;
@@ -294,6 +304,8 @@ export default class Board extends View {
     this.uiFile = `${home()}/.config/tq/board-ui.json`;
     this.uiText = null;
     this.filter = null;
+    this.query = ""; // lowercased search text
+    this.searching = false; // the search field has the keyboard
     this.sel = p.selected ? { key: p.selected, suffix: p.suffix } : null;
     this.board = null;
     this.error = null;
@@ -313,11 +325,17 @@ export default class Board extends View {
 
   // gpui takes a placeholder only at creation, so inputs are rebuilt when the language changes.
   makeInputs() {
+    for (const st of [this.reason, this.obsEdit, this.titleEdit, this.search, ...Object.values(this.answers ?? {})]) st?.release();
     this.reason = InputState.new({ placeholder: tr("Why") });
     this.reason.on("submit", (_e, cx) => this.confirmModal(cx));
     this.obsEdit = TextareaState.new({ rows: 3, placeholder: tr("What to check: metrics, logs, observation window") });
     this.titleEdit = InputState.new({ placeholder: tr("Title") });
     this.titleEdit.on("submit", (_e, cx) => this.saveTitle(cx));
+    this.search = InputState.new({ placeholder: `${tr("Search")}  ⌘F`, value: this.search?.value() ?? "" });
+    this.search.on("change", (_e, cx) => { this.query = this.search.value().trim().toLowerCase(); cx.notify(); });
+    this.search.on("submit", () => this.handle.focus());
+    this.search.on("focus", () => { this.searching = true; });
+    this.search.on("blur", () => { this.searching = false; });
     this.answers = null;
   }
 
@@ -462,17 +480,26 @@ export default class Board extends View {
     cx.notify();
   }
 
-  // Esc closes in order: warning dialog, move confirmation, panel.
+  clearSearch() {
+    this.search.set_value("");
+    this.query = "";
+    this.handle.focus();
+  }
+
+  // Esc closes in order: warning dialog, move confirmation, search being typed, panel, the search, then the board.
+  // The overlay is a window, not a dialog, so that Herdr app passes Esc here instead of closing the board.
   onKey(e, cx) {
     if (e.key !== "escape") return;
     if (this.startAsk) this.startAsk = null;
     else if (this.modal) this.closeModal();
+    else if (this.searching) this.clearSearch();
     else if (this.editing) { this.editing = null; this.handle.focus(); }
     else if (this.renaming) { this.renaming = null; this.handle.focus(); }
     else if (this.picking) this.picking = null;
     else if (this.pendingStage) this.pendingStage = null;
     else if (this.sel) this.sel = null;
-    else return;
+    else if (this.query) this.clearSearch();
+    else closeBoard();
     cx.stop_propagation();
     cx.notify();
   }
@@ -634,6 +661,56 @@ export default class Board extends View {
     this.select(cx, same ? null : sel);
   }
 
+  // ---- search ----------------------------------------------------------------------------------
+
+  // On Tasks: null if the search misses the task, else its subtasks found by key or title, listed on the card.
+  taskHits(task) {
+    const q = this.query;
+    if (!q) return [];
+    const subs = task.subtasks.filter((s) => found(q, s.suffix, s.title));
+    return subs.length || found(q, task.key, task.title, task.ticket) ? subs : null;
+  }
+
+  // On Subtasks: the cards the search keeps; a found task title keeps them all.
+  laneSubs(task) {
+    const q = this.query;
+    if (!q || found(q, task.title)) return task.subtasks;
+    return task.subtasks.filter((s) => found(q, ...cardText(task, s), s.note));
+  }
+
+  // When only the hidden note matched, a piece of it around the match shows why the card is here.
+  noteHit(task, s) {
+    const q = this.query;
+    if (!q || !found(q, s.note) || found(q, ...cardText(task, s))) return "";
+    const i = s.note.toLowerCase().indexOf(q);
+    const from = Math.max(0, i - 40), to = Math.min(s.note.length, i + q.length + 40);
+    return `${from ? "…" : ""}${s.note.slice(from, to).replace(/\s+/g, " ").trim()}${to < s.note.length ? "…" : ""}`;
+  }
+
+  // Found fragments get a background. gpui has no styled text runs, so the words become separate children:
+  // the text still wraps between them. fmt is applied to each piece, as it would be to the whole text.
+  mark(t, text, fmt = (x) => x) {
+    const q = this.query;
+    const low = (text ?? "").toLowerCase();
+    if (!q || !low.includes(q) || low.length !== text.length) return text ? fmt(text) : text;
+    const hits = [];
+    for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length)) hits.push(i);
+    const bg = tint(t.accent, 0.45);
+    const word = (a, b) => {
+      const pieces = [];
+      for (const h of hits) {
+        const from = Math.max(a, h), to = Math.min(b, h + q.length);
+        if (from >= to) continue;
+        if (from > a) pieces.push(div().child(fmt(text.slice(a, from))));
+        pieces.push(div().rounded(2).bg(bg).child(fmt(text.slice(from, to))));
+        a = to;
+      }
+      if (a < b) pieces.push(div().child(fmt(text.slice(a, b))));
+      return h_flex().children(pieces);
+    };
+    return h_flex().flex_wrap().gap_x(4).children([...text.matchAll(/\S+/g)].map((m) => word(m.index, m.index + m[0].length)));
+  }
+
   // ---- rendering -------------------------------------------------------------------------------
 
   render(cx) {
@@ -648,8 +725,9 @@ export default class Board extends View {
       .key_context("TqBoard")
       .on_action("tq_board::show_tasks", (_e, cx) => this.showView(cx, "tasks"))
       .on_action("tq_board::show_subtasks", (_e, cx) => this.showView(cx, "lanes"))
+      .on_action("tq_board::search", () => { if (!this.modal) this.search.focus(); })
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", () => { if (!this.modal) this.handle.focus(); })
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (!this.modal) this.handle.focus(); }) // a window overlay is dragged by any press not stopped
       .on_size_change((size, cx) => { this.size = { width: size.width / this.zoom(), height: size.height / this.zoom() }; cx.notify(); })
       .on_window_mouse_move((e, cx) => this.onMove(e, cx))
       .on_window_mouse_up("left", (_e, cx) => this.onRelease(cx));
@@ -710,6 +788,9 @@ export default class Board extends View {
             .child(div().size(12).rounded(6).bg(t.background)))
           .child(div().text_color(this.fullCols ? t.foreground : t.muted).child(tr("Expand")))))
       .child(div().flex_1())
+      .child(div().id("search-field").w(220).flex_none()
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.search.focus(); })
+        .child(this.input(t, this.search).h(28)))
       .when(this.board?.update && !this.demo, (el) => el.child(this.updateButton(t)))
       .child(this.watchStatus(t))
       .when(this.demo, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(4).bg(tint(t.unknown, 0.2)).text_color(t.unknown).text_size(11).child(tr("DEMO DATA"))));
@@ -807,7 +888,8 @@ export default class Board extends View {
   // ---- task board --------------------------------------------------------------------------------
 
   taskBoard(t) {
-    const tasks = this.tasks();
+    const hits = new Map(this.tasks().map((x) => [x, this.taskHits(x)]).filter(([, h]) => h));
+    const tasks = [...hits.keys()];
     return h_flex().flex_1().min_h(0).gap(12).p(16).children(TASK_COLUMNS.map((col) => {
       const items = tasks.filter((x) => x.status === col.status);
       const zone = { kind: "task", status: col.status };
@@ -817,11 +899,11 @@ export default class Board extends View {
           .child(div().font_semibold().child(col.title))
           .child(div().text_color(t.dim).child(String(items.length))))
         .child(v_flex().id(`list-${col.status}`).flex_1().min_h(0).px(8).pb(8).gap(8).overflow_y_scrollbar()
-          .children(items.map((task) => this.taskCard(t, task))));
+          .children(items.map((task) => this.taskCard(t, task, hits.get(task)))));
     }));
   }
 
-  taskCard(t, task) {
+  taskCard(t, task, subs) {
     const sel = this.sel?.key === task.key && !this.sel.suffix;
     const dragging = this.drag?.kind === "task" && this.drag.key === task.key;
     const rest = task.labels.remaining;
@@ -831,10 +913,15 @@ export default class Board extends View {
       .on_mouse_down("left", (e) => this.onPress(e, { kind: "task", key: task.key, status: task.status, title: task.title }))
       .on_click((_e, cx) => this.clickCard(cx, { key: task.key }))
       .child(h_flex().gap(6).items_center()
-        .child(div().text_size(11).text_color(t.muted).font_semibold().child(task.key))
+        .child(div().text_size(11).text_color(t.muted).font_semibold().child(this.mark(t, task.key)))
         .child(div().flex_1())
         .children(this.labelPills(t, task)))
-      .child(div().text_size(13).font_semibold().child(task.title));
+      .child(div().text_size(13).font_semibold().child(this.mark(t, task.title)));
+    if (subs.length) {
+      card.child(v_flex().gap(4).children(subs.map((s) => h_flex().gap(6).items_start().text_size(12).text_color(t.muted)
+        .child(this.chip(t, this.mark(t, s.suffix)))
+        .child(div().flex_1().min_w(0).child(this.mark(t, s.title))))));
+    }
     if (task.labels.total > 0) card.child(this.progress(t, task.labels, 120));
     if (task.status !== "done" && rest.length) {
       card.child(v_flex().gap(2).children(rest.slice(0, 2).map((r) => div().text_size(12).text_color(t.muted).truncate().child(r))));
@@ -877,9 +964,10 @@ export default class Board extends View {
   }
 
   laneBoard(t, withPanel) {
-    const tasks = this.tasks().filter((x) => x.status !== "done" && x.subtasks.length);
+    const subs = new Map(this.tasks().filter((x) => x.status !== "done").map((x) => [x, this.laneSubs(x)]).filter(([, l]) => l.length));
+    const tasks = [...subs.keys()];
     const cols = this.columns(tasks);
-    const busy = new Set(tasks.flatMap((x) => x.subtasks.filter((s) => s.status !== "cancelled").map((s) => s.stage)));
+    const busy = new Set(tasks.flatMap((x) => subs.get(x).filter((s) => s.status !== "cancelled").map((s) => s.stage)));
     const widths = this.columnWidths(cols, busy, withPanel);
     if (!this.drag) this.lastWidths = widths;
     const d = this.drag?.kind === "sub" ? this.drag : null;
@@ -905,9 +993,9 @@ export default class Board extends View {
       if (d && this.rowH.has(task.key)) lane.h(this.rowH.get(task.key)).overflow_hidden();
       lane.child(v_flex().w(LANE_W).flex_none().gap(4)
         .child(h_flex().gap(6).items_center()
-          .child(div().text_size(11).text_color(t.muted).font_semibold().child(task.key))
+          .child(div().text_size(11).text_color(t.muted).font_semibold().child(this.mark(t, task.key)))
           .children(this.labelPills(t, task)))
-        .child(div().font_semibold().child(task.title))
+        .child(div().font_semibold().child(this.mark(t, task.title)))
         .child(this.progress(t, task.labels, 90)));
       for (const c of cols) {
         const zone = { kind: "sub", key: task.key, stage: c };
@@ -915,11 +1003,11 @@ export default class Board extends View {
           .border_color("#00000000").when(!busy.has(c) && this.drag?.kind !== "sub", (el) => el.bg(tint(t.raised, 0.4)));
         const target = dragRow && this.canDrop(this.drag, zone);
         lane.child((target || !dragRow ? this.dropZone(cell, zone, t) : cell)
-          .children(task.subtasks.filter((s) => s.stage === c && s.status !== "cancelled").map((s) => this.subCard(t, task, s))));
+          .children(subs.get(task).filter((s) => s.stage === c && s.status !== "cancelled").map((s) => this.subCard(t, task, s))));
       }
       grid.child(lane);
     }
-    if (!tasks.length) grid.child(div().p(16).text_color(t.muted).child(tr("No tasks with subtasks")));
+    if (!tasks.length) grid.child(div().p(16).text_color(t.muted).child(this.query ? tr("Nothing found") : tr("No tasks with subtasks")));
     // Header sits outside vertical scroll but inside horizontal: stages stay visible above their columns.
     return div().id("lanes-x").flex_1().min_h(0).overflow_x_scroll()
       .child(v_flex().h_full().child(header().flex_none())
@@ -930,6 +1018,7 @@ export default class Board extends View {
     const st = s.state;
     const sel = this.sel?.key === task.key && this.sel.suffix === s.suffix;
     const dragging = this.drag?.kind === "sub" && this.drag.key === task.key && this.drag.suffix === s.suffix;
+    const note = this.noteHit(task, s);
     return v_flex().id(`sub-${task.key}-${s.suffix}`).p(8).gap(4).rounded(8).bg(t.background).border_1()
       .border_color(sel ? t.accent : s.needs_me ? toneColor(t, s.tone) : s.left_open ? t.stale : t.border).cursor_grab().hover((x) => x.border_color(sel ? t.accent : t.input))
       .when(dragging, (el) => el.opacity(0.3))
@@ -937,11 +1026,12 @@ export default class Board extends View {
       .on_click((_e, cx) => this.clickCard(cx, { key: task.key, suffix: s.suffix }))
       .child(h_flex().gap(6).items_center()
         .child(div().text_size(11).text_color(t.dim).font_semibold().child(String(s.order)))
-        .child(this.chip(t, s.suffix)))
-      .child(div().text_size(12).child(s.title))
+        .child(this.chip(t, this.mark(t, s.suffix))))
+      .child(div().text_size(12).child(this.mark(t, s.title)))
       .child(h_flex().gap(6).items_start()
         .child(div().pt(4).child(this.dot(t[st.tone] ?? t.muted)))
-        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(breakable(st.text))));
+        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(this.mark(t, st.text, breakable))))
+      .when(Boolean(note), (el) => el.child(div().text_size(11).text_color(t.dim).child(this.mark(t, note))));
   }
 
   // The drag ghost is centered under the pointer wherever the card was grabbed.
@@ -1037,7 +1127,9 @@ export default class Board extends View {
       st.on("submit", (_e, cx) => this.answer(cx, id));
       this.answers[id] = st;
     }
-    for (const id of Object.keys(this.answers)) if (!open.has(Number(id))) delete this.answers[id];
+    for (const id of Object.keys(this.answers)) {
+      if (!open.has(Number(id))) { this.answers[id].release(); delete this.answers[id]; }
+    }
   }
 
   answer(cx, id) {
