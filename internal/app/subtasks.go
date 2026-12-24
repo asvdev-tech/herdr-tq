@@ -27,7 +27,11 @@ type SubCreated struct {
 
 func (a *App) AddSub(ctx context.Context, taskRef string, spec SubSpec) (SubCreated, error) {
 	out := SubCreated{}
-	err := a.store.Write(ctx, func(tx *store.Tx) error {
+	var err error
+	if spec.Repo, err = optRepoPath(spec.Repo); err != nil {
+		return out, err
+	}
+	err = a.store.Write(ctx, func(tx *store.Tx) error {
 		t, err := tx.TaskByRef(taskRef)
 		if err != nil {
 			return err

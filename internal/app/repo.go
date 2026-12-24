@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.asvdev.tech/herdr-tq/internal/config"
 	"go.asvdev.tech/herdr-tq/internal/i18n"
@@ -21,6 +22,14 @@ func gitRepoPath(path string) (string, error) {
 		return "", usage("%s is not a git repository", abs)
 	}
 	return abs, nil
+}
+
+// optRepoPath: an empty path stays empty (a route without code); anything else must be a local clone.
+func optRepoPath(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", nil
+	}
+	return gitRepoPath(path)
 }
 
 func (a *App) setRepo(tx *store.Tx, s store.Subtask, abs string, trust bool) error {

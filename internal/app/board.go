@@ -7,6 +7,7 @@ import (
 	"go.asvdev.tech/herdr-tq/internal/i18n"
 	"go.asvdev.tech/herdr-tq/internal/model"
 	"go.asvdev.tech/herdr-tq/internal/store"
+	"slices"
 )
 
 func (a *App) Show(ctx context.Context, taskRef string) (TaskView, error) {
@@ -40,8 +41,9 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 		task  int
 		s     store.Subtask
 		stage model.Stage
+		runs  []string // tabs tq opened for the subtask: an agent in the task folder has no worktree
 	}
-	var idle, withTree []waiting
+	var idle, withAgents []waiting
 	var sessions []store.Task // board tasks in order, to look up open sessions
 	err := a.store.Read(ctx, func(tx *store.Tx) error {
 		tasks, err := tx.Tasks(includeDone)
@@ -61,8 +63,18 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 			}
 			for i, s := range subs {
 				st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
-				if len(v.Subtasks[i].Worktrees) > 0 {
-					withTree = append(withTree, waiting{task: len(out.Tasks) - 1, s: s})
+				runs, err := tx.SubRuns(s.ID)
+				if err != nil {
+					return err
+				}
+				var tabs []string
+				for _, r := range runs {
+					if r.Terminal != "" {
+						tabs = append(tabs, r.Terminal)
+					}
+				}
+				if len(v.Subtasks[i].Worktrees) > 0 || len(tabs) > 0 {
+					withAgents = append(withAgents, waiting{task: len(out.Tasks) - 1, s: s, runs: tabs})
 				}
 				if s.Status == model.SubActive && s.Phase == model.PhaseReady && st.Handler == model.HandlerAgent && s.Worktree != "" {
 					idle = append(idle, waiting{task: len(out.Tasks) - 1, s: s, stage: st})
@@ -78,14 +90,25 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 	for i, t := range sessions {
 		out.Tasks[i].SessionTab = a.sessionTab(ctx, t)
 	}
-	// Live agent tabs in the subtask's worktrees let the board offer "Close agent".
+	// Live agent tabs in the subtask's worktrees and of its runs let the board offer "Close agent".
 	if byDir, err := a.Runtime.Exec.Agents(ctx); err == nil {
-		for _, w := range withTree {
+		live := map[string]bool{}
+		for _, terms := range byDir {
+			for _, term := range terms {
+				live[term] = true
+			}
+		}
+		for _, w := range withAgents {
 			v := &out.Tasks[w.task]
 			if sv := subView(v, w.s.Suffix); sv != nil {
 				sv.AgentTabs = nil
 				for _, p := range sv.Worktrees {
 					sv.AgentTabs = append(sv.AgentTabs, byDir[p]...)
+				}
+				for _, term := range w.runs {
+					if live[term] && !slices.Contains(sv.AgentTabs, term) {
+						sv.AgentTabs = append(sv.AgentTabs, term)
+					}
 				}
 				// The subtask is closed but an agent or a worktree is left: easy to forget to clean up.
 				if left := leftOver(*sv); sv.Status != model.SubActive && left != "" {

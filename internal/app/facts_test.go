@@ -240,7 +240,7 @@ func TestSetOrder(t *testing.T) {
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-41", ""))(t)
 	for _, s := range []string{"a", "b", "c", "d"} {
-		must(a.AddSub(ctx, "PROJ-41", SubSpec{Suffix: s, Title: s, Repo: "/src/x"}))(t)
+		must(a.AddSub(ctx, "PROJ-41", SubSpec{Suffix: s, Title: s, Repo: gitRepo(t)}))(t)
 	}
 	must(a.UpdateSub(ctx, "PROJ-41", "c", SubPatch{Order: new(1)}))(t)
 	v := must(a.UpdateSub(ctx, "PROJ-41", "a", SubPatch{Order: new(4)}))(t)
@@ -262,7 +262,7 @@ func TestUpdateSubAtomic(t *testing.T) {
 	ctx := context.Background()
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-42", ""))(t)
-	must(a.AddSub(ctx, "PROJ-42", SubSpec{Suffix: "a", Title: "Old", Repo: "/src/x"}))(t)
+	must(a.AddSub(ctx, "PROJ-42", SubSpec{Suffix: "a", Title: "Old", Repo: gitRepo(t)}))(t)
 	if _, err := a.UpdateSub(ctx, "PROJ-42", "a", SubPatch{Title: new("New"), After: []string{"nope"}}); err == nil {
 		t.Fatal("a dependency on a missing subtask must be rejected")
 	}
@@ -278,7 +278,7 @@ func TestDropDep(t *testing.T) {
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-43", ""))(t)
 	for _, s := range []string{"a", "b", "c"} {
-		must(a.AddSub(ctx, "PROJ-43", SubSpec{Suffix: s, Title: s, Repo: "/src/x"}))(t)
+		must(a.AddSub(ctx, "PROJ-43", SubSpec{Suffix: s, Title: s, Repo: gitRepo(t)}))(t)
 	}
 	must(a.UpdateSub(ctx, "PROJ-43", "c", SubPatch{After: []string{"a"}}))(t)
 	v := must(a.UpdateSub(ctx, "PROJ-43", "c", SubPatch{DropAfter: []string{"a"}, After: []string{"b"}}))(t)

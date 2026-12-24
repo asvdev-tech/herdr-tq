@@ -229,7 +229,11 @@ func (a *App) CheckSet(ctx context.Context, taskRef string, n int, done bool) (T
 // CheckPromote turns a checklist item into a subtask; the item text becomes its title.
 func (a *App) CheckPromote(ctx context.Context, taskRef string, n int, suffix, route, repo string) (SubCreated, error) {
 	var out SubCreated
-	err := a.store.Write(ctx, func(tx *store.Tx) error {
+	repo, err := optRepoPath(repo)
+	if err != nil {
+		return out, err
+	}
+	err = a.store.Write(ctx, func(tx *store.Tx) error {
 		t, err := tx.TaskByRef(taskRef)
 		if err != nil {
 			return err

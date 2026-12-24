@@ -127,6 +127,7 @@ const RU = {
   "If you are doing this deliberately, write why — it goes into the task history.": "Если делаете осознанно — напишите почему, это попадёт в историю задачи.",
   "Stops the agent's work": "Остановит работу агента",
   "Agents are working in the worktree: {0}": "В worktree работают агенты: {0}",
+  "Agent tabs are open: {0}": "Открыты вкладки агента: {0}",
   "worktree {0} will be removed, the branch stays; if anything in it is unsaved, it will not be removed": "worktree {0} будет удалён, ветка останется; если в нём что-то не сохранено — не удалится",
   "worktrees {0} will be removed, the branches stay; if anything in any of them is unsaved, none will be removed": "worktree {0} будут удалены, ветки останутся; если в каком-то что-то не сохранено — не удалится ни один",
   "Tab {0}": "Вкладка {0}",
@@ -1240,7 +1241,7 @@ export default class Board extends View {
     }
     const note = [state,
       tabs.length && live ? tr("Stops the agent's work") : "",
-      tabs.length && !live ? tr("Agents are working in the worktree: {0}", tabs.join(", ")) : "",
+      tabs.length && !live ? tr(s.worktrees?.length ? "Agents are working in the worktree: {0}" : "Agent tabs are open: {0}", tabs.join(", ")) : "",
       trees.length === 1 ? tr("worktree {0} will be removed, the branch stays; if anything in it is unsaved, it will not be removed", tildePath(trees[0])) : "",
       trees.length > 1 ? tr("worktrees {0} will be removed, the branches stay; if anything in any of them is unsaved, none will be removed", trees.map(tildePath).join(", ")) : "",
     ].filter(Boolean).join(". ");

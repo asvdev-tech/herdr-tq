@@ -28,7 +28,7 @@ type SubView struct {
 	Space  string `json:"space,omitempty"` // Herdr app workspace holding the agent tabs
 	// SessionTab is an open agent session of the current stage that tq does not track (no run was started).
 	SessionTab     string              `json:"session_tab,omitempty"`
-	AgentTabs      []string            `json:"agent_tabs,omitempty"` // live agent tabs in the subtask worktrees
+	AgentTabs      []string            `json:"agent_tabs,omitempty"` // live agent tabs in the subtask worktrees and of its runs
 	LeftOpen       bool                `json:"left_open,omitempty"`  // closed, but agent tabs are still open
 	Worktrees      []string            `json:"worktrees,omitempty"`  // subtask worktrees, the main one first
 	Route          string              `json:"route"`

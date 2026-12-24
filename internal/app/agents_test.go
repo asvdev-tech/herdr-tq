@@ -1041,6 +1041,11 @@ func TestTaskDirStage(t *testing.T) {
 	if !strings.Contains(brief, fmt.Sprintf("--run %d", run.Run)) || strings.Contains(brief, "branch `") {
 		t.Fatalf("brief: report with --run, no branch:\n%s", brief)
 	}
+	// Another subtask's agent in the same task folder is not this one's to close.
+	h.fx.manual = map[string][]string{dir: {run.Terminal, "t9"}}
+	if tabs := s.card().AgentTabs; !slices.Equal(tabs, []string{run.Terminal}) {
+		t.Fatalf("the board offers to close the agent it started: %v", tabs)
+	}
 }
 
 // A subtask on a code route left without a repository from before: I get a request, and it closes once
