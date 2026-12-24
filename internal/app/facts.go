@@ -60,7 +60,7 @@ func (a *App) WatchTargets(ctx context.Context) ([]WatchTarget, error) {
 					continue
 				}
 				st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
-				ws := WatchSub{Suffix: s.Suffix, Until: st.Until, Release: a.cfg.Routes[s.Route].Release(), StartAfter: st.StartAfter, Phase: s.Phase,
+				ws := WatchSub{Suffix: s.Suffix, Until: st.Until, Signal: st.Signal, Release: a.cfg.Routes[s.Route].Release(), StartAfter: st.StartAfter, Phase: s.Phase,
 					Branch: branchName(t, s)}
 				if s.Repo != "" {
 					ws.Clone = config.Expand(s.Repo)

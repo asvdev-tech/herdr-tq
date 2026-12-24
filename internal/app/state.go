@@ -63,6 +63,9 @@ func subState(sv SubView, route model.Route) SubState {
 			}
 			return SubState{i18n.T("no PR yet"), "unknown"}
 		}
+		if st.Until == model.UntilSignal {
+			return SubState{i18n.T("waiting for %s", st.Signal), "idle"}
+		}
 		return SubState{model.Waits[st.Until].Title(), "idle"}
 	}
 	return SubState{sv.Stage, "idle"}

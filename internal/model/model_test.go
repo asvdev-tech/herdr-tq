@@ -354,3 +354,24 @@ func TestRouteWorkdir(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteSignal(t *testing.T) {
+	r := Route{
+		{Name: "Draft", Handler: HandlerAgent, Workdir: WorkdirTask},
+		{Name: "Approval", Handler: HandlerWatch, Until: UntilSignal, Signal: "legal_approved", Wake: "Draft"},
+		{Name: "Done", Handler: HandlerTerminal},
+	}
+	if err := r.Validate("x"); err != nil || r.NeedsRepo() {
+		t.Fatalf("a signal wait is valid and needs no repository: %v", err)
+	}
+	for name, st := range map[string]Stage{
+		"no name":         {Name: "Approval", Handler: HandlerWatch, Until: UntilSignal},
+		"bad name":        {Name: "Approval", Handler: HandlerWatch, Until: UntilSignal, Signal: "Legal Approved"},
+		"name without it": {Name: "Approval", Handler: HandlerWatch, Until: UntilPRsMerged, Signal: "x"},
+	} {
+		r[1] = st
+		if err := r.Validate("x"); err == nil {
+			t.Errorf("%s: a config error", name)
+		}
+	}
+}

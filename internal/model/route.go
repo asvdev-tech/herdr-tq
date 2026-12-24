@@ -1,6 +1,7 @@
 package model
 
 import (
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -28,7 +29,12 @@ const (
 	UntilChartUpdated = "chart_updated"
 	// UntilArtifactPublished: the artifact storage has a release file built from the PR merge commit; users self-update.
 	UntilArtifactPublished = "artifact_published"
+	// UntilSignal: the event named by the stage's signal, from a signals adapter or tq signal.
+	UntilSignal = "signal"
 )
+
+// signalRe: a signal name goes into adapter answers and the command line as is.
+var signalRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 
 // Workdir of an agent stage: a worktree of the subtask's repository (the default) or the task folder.
 const (
@@ -61,6 +67,7 @@ var Waits = map[string]Wait{
 		Late: "code was merged %s ago, but there is still no build with it in the artifact storage — check the default branch build"},
 	UntilImagePublished: {Label: "waiting for image publication", Moved: "image published: %s",
 		Late: "code was merged %s ago, but the image never appeared in the registry — check the build"},
+	UntilSignal: {Label: "waiting for an event", Moved: "event: %s"},
 }
 
 type Stage struct {
@@ -89,6 +96,7 @@ type Stage struct {
 	// Push: the stage agent pushes to the default branch without a PR; tq keeps the reported commit to find the release.
 	Push    bool   `toml:"push" json:"push,omitempty"`
 	Workdir string `toml:"workdir" json:"workdir,omitempty"`
+	Signal  string `toml:"signal" json:"signal,omitempty"`
 }
 
 type Route []Stage
@@ -102,11 +110,11 @@ func (s Stage) InTaskDir() bool { return s.Workdir == WorkdirTask }
 // InWorktree: the agent works in a worktree of the subtask's repository — in a tab, not in the task folder.
 func (s Stage) InWorktree() bool { return !s.Background && !s.InTaskDir() }
 
-// NeedsRepo: the route works with code — an agent in a worktree, a push, or a watcher waiting for a PR or
-// a release; its subtasks cannot be without a repository.
+// NeedsRepo: the route works with code — an agent in a worktree, a push, or a watcher waiting for a PR,
+// a release or an image; its subtasks cannot be without a repository.
 func (r Route) NeedsRepo() bool {
 	return slices.ContainsFunc(r, func(s Stage) bool {
-		return s.Handler == HandlerWatch || s.Push || (s.Handler == HandlerAgent && s.InWorktree())
+		return (s.Handler == HandlerWatch && s.Until != UntilSignal) || s.Push || (s.Handler == HandlerAgent && s.InWorktree())
 	})
 }
 
@@ -196,6 +204,9 @@ func (r Route) Validate(name string) error {
 		}
 		if _, known := Waits[s.Until]; (s.Handler == HandlerWatch) != (s.Until != "") || (s.Until != "" && !known) {
 			return i18n.Errorf("route %s: stage %s has until = %q — a watcher stage needs one, and only from the list: %s", name, s.Name, s.Until, strings.Join(waitNames(), ", "))
+		}
+		if (s.Until == UntilSignal) != (s.Signal != "") || (s.Signal != "" && !signalRe.MatchString(s.Signal)) {
+			return i18n.Errorf("route %s: stage %s — until = \"signal\" goes with signal = \"<name>\" (lowercase Latin letters, digits, . _ -), and signal only with it", name, s.Name)
 		}
 		if s.Push && s.Handler != HandlerAgent {
 			return i18n.Errorf("route %s: push is allowed only on an agent stage (%s)", name, s.Name)

@@ -18,9 +18,9 @@ releases = ["tq-mydeploy", "releases", "--env", "prod"]     # external: any prog
 
 No key — no source. `tq setup` never adds keys to this section. Facts move a subtask only on a watcher
 stage: `handler = "watch"` with an `until` (`prs_merged`, `release_started`, `image_published`,
-`chart_updated`, `artifact_published`).
+`chart_updated`, `artifact_published`, or `signal` with a `signal` name).
 
-Kinds: `prs`, `releases`, `images`, `notices` (watcher facts), `tracker` (task tracker), `ci_log`
+Kinds: `prs`, `releases`, `images`, `notices`, `signals` (watcher facts), `tracker` (task tracker), `ci_log`
 (failed-build digest for agents).
 
 ## Built-in adapters
@@ -69,6 +69,7 @@ Task on stdin:
 ```
 
 - `tickets` — ticket keys of the task;
+- `signal` — at a stage with `until = "signal"`, the name of the event it waits for (absent otherwise);
 - `release` — the `until` of the route's release stage: tells the adapter how the subtask is released;
 - `branch`, `clone` — subtask branch and local clone: find PRs without a link;
 - `merge_commit` — the commit the PR landed with (merge, squash, or the PR head on fast-forward), if a
@@ -127,6 +128,19 @@ Report all current notices every pass: one no longer reported is closed. A `key`
 by the person or no longer reported, it does not come back, so put the occurrence (time, version) into
 it. On exit code `3` nothing is closed, as the list may be incomplete.
 
+`signals` answer — events from any system for stages with `until = "signal"`: an approval, a signature,
+an answer from another team. tq asks only about tasks with a subtask waiting for a signal (`signal` in
+the task) and acts on a fact only when its `name` is what the subtask's stage waits for now:
+
+```json
+[{"sub": "contract", "name": "legal_approved", "done": true, "text": "approved by legal", "url": "https://…"}]
+```
+
+`done` — the event happened, the subtask moves on. `failed` with `text` — it went wrong: the person is
+called, or at a stage with `wake` the agent of that session; a new `text` is a new failure. Exactly one of
+`done` and `failed`. Without an adapter, a script or a person reports the same with
+`tq signal <task>/<sub> <name> [--fail] [--text "…"] [--url …]`.
+
 Two kinds are request/response objects rather than watcher facts:
 
 - `tracker` — any task tracker (Jira, Linear, YouTrack, GitHub or GitLab issues). Ticket keys tq accepts:
@@ -138,8 +152,8 @@ Two kinds are request/response objects rather than watcher facts:
 - `ci_log`: `{"url": "<build URL>"}` → `{"digest": "…"}` — failed step and log lines before the error.
 
 tq validates every answer against the contract: a fact for an unknown subtask, a state, CI, review or
-tone outside the lists, `deployed` without `started` or together with `failed` — and the answer is
-rejected with an error.
+tone outside the lists, `deployed` without `started` or together with `failed`, a signal without `name`
+or not exactly one of `done` and `failed` — and the answer is rejected with an error.
 
 ## Writing one
 

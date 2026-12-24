@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -26,6 +27,10 @@ type ImageSource interface {
 
 type NoticeSource interface {
 	Find(ctx context.Context, t facts.WatchTarget) ([]facts.NoticeFact, error)
+}
+
+type SignalSource interface {
+	Find(ctx context.Context, t facts.WatchTarget) ([]facts.SignalFact, error)
 }
 
 type ReleaseSource interface {
@@ -48,6 +53,7 @@ type Watcher struct {
 	Releases ReleaseSource
 	Images   ImageSource
 	Notices  NoticeSource
+	Signals  SignalSource
 	DataDir  string
 	Now      func() time.Time
 	// PRs are polled no more often than PRsEvery (hosting rate limits); Force — a manual pass polls everything.
@@ -108,6 +114,9 @@ func (w *Watcher) Once(ctx context.Context) (Status, error) {
 		}
 	}
 	for _, err := range w.notices(ctx) {
+		st.Errors = append(st.Errors, err.Error())
+	}
+	for _, err := range w.signals(ctx) {
 		st.Errors = append(st.Errors, err.Error())
 	}
 	if err := w.App.RemindRelease(ctx, w.ReleaseTimeout); err != nil {
@@ -213,6 +222,31 @@ func (w *Watcher) notices(ctx context.Context) []error {
 		}
 		if err != nil {
 			errs = append(errs, i18n.Errorf("%s: notices: %w", t.Key, err))
+		}
+	}
+	return errs
+}
+
+// signals: the adapter is asked only about tasks with a subtask waiting for a signal.
+func (w *Watcher) signals(ctx context.Context) []error {
+	if w.Signals == nil {
+		return nil
+	}
+	targets, err := w.App.WatchTargets(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	var errs []error
+	for _, t := range targets {
+		if !slices.ContainsFunc(t.Subs, func(s facts.WatchSub) bool { return s.Signal != "" }) {
+			continue
+		}
+		facts, err := w.Signals.Find(ctx, t)
+		if aerr := w.App.ApplySignals(ctx, t.TaskID, facts); aerr != nil {
+			err = errors.Join(err, aerr)
+		}
+		if err != nil {
+			errs = append(errs, i18n.Errorf("%s: signals: %w", t.Key, err))
 		}
 	}
 	return errs

@@ -63,8 +63,16 @@ func (r *runner) adapterCheck(ctx context.Context, kind, taskKey string) error {
 		if fs, err = set.Notices.Find(ctx, t); err == nil {
 			got, err = fs, sources.CheckNotices(t, fs)
 		}
+	case config.AdapterSignals:
+		if set.Signals == nil {
+			return usageErr("adapters.signals is not set")
+		}
+		var fs []facts.SignalFact
+		if fs, err = set.Signals.Find(ctx, t); err == nil {
+			got, err = fs, sources.CheckSignals(t, fs)
+		}
 	default:
-		return usageErr("the fact kind is prs, releases, images or notices")
+		return usageErr("the fact kind is prs, releases, images, notices or signals")
 	}
 	if err != nil {
 		return err

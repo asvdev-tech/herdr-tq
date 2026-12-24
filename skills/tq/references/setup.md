@@ -37,7 +37,9 @@ Read the whole config first.
   - `handler`: `human`, `agent` (+ `skill`: `tq/dev` is a section of the `tq` skill, a plain name is your
     own skill), `watch` (+ `until`), `terminal` (last);
   - `until` for watch stages: `prs_merged`, `release_started`, `image_published`, `chart_updated`,
-    `artifact_published` — needs an adapter that reports it;
+    `artifact_published` — needs an adapter that reports it; `until = "signal"` with `signal = "<name>"`
+    waits for an event of any system (an approval, a signature): a `signals` adapter or `tq signal`
+    reports it, and the stage needs no repository;
   - `push = true` on an agent stage — the agent merges into the default branch itself, no PR; tq
     records the pushed commit for release lookup (`references/push.md`). For people who work without PRs;
   - `workdir = "task"` on an agent stage — the agent works in the task folder, without a repository: for
@@ -57,7 +59,8 @@ Read the whole config first.
 
   Ask whether there are subtasks without code worth tracking by stages (approvals, waiting for others,
   reports): add a route of human stages like `{stage = "Waiting", handler = "human", title = "Waiting for
-  others"}` and agent stages with `workdir = "task"`. Do not add
+  others"}`, agent stages with `workdir = "task"`, and `until = "signal"` stages where another system
+  says when to go on. Do not add
   stages "just in case": empty columns only clutter.
 - **Post-release checks** (`[checks]`): what the person looks at after a deploy — dashboards, metrics,
   logs, alerts, how long. One entry per kind of service: `title`, `text` (the observation agent's brief),

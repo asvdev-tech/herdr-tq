@@ -50,7 +50,7 @@ func TestUsageFormatsTranslated(t *testing.T) {
 
 // Arguments and flag placeholders that read the same in every language need no catalog entry.
 var plain = map[string]bool{"<KEY>...": true, "[start|stop|status]": true,
-	"R": true, "P": true, "N": true, "KEY": true, "PATH": true, "SHA": true, "F|-": true, "30": true, "YYYY-MM-DD|Nd": true}
+	"R": true, "P": true, "N": true, "KEY": true, "PATH": true, "URL": true, "SHA": true, "F|-": true, "30": true, "YYYY-MM-DD|Nd": true}
 
 func TestHelpTableTranslated(t *testing.T) {
 	ru := i18n.Keys("ru")

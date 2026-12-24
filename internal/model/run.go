@@ -93,6 +93,7 @@ const (
 	ReqChanges      RequestKind = "changes_requested" // a reviewer asked for changes
 	ReqReleaseFail  RequestKind = "release_failed"
 	ReqNoRepo       RequestKind = "no_repo" // a subtask on a code route has no repository
+	ReqSignalFailed RequestKind = "signal_failed"
 	// An adapter notice (adapter kind notices) carries its tone in the kind, as tone follows the kind.
 	ReqNoticeBroken RequestKind = "notice_broken"
 	ReqNoticeAnswer RequestKind = "notice_answer"
@@ -111,7 +112,7 @@ const (
 var tones = map[RequestKind]Tone{
 	ReqFailure: ToneBroken, ReqDegradation: ToneBroken, ReqCIFailed: ToneBroken, ReqStalled: ToneBroken,
 	ReqDepViolated: ToneBroken, ReqNoImage: ToneBroken, ReqReleaseLate: ToneBroken, ReqTicket: ToneBroken,
-	ReqConflict: ToneBroken, ReqReleaseFail: ToneBroken, ReqNoticeBroken: ToneBroken, ReqNoRepo: ToneBroken,
+	ReqConflict: ToneBroken, ReqReleaseFail: ToneBroken, ReqNoticeBroken: ToneBroken, ReqNoRepo: ToneBroken, ReqSignalFailed: ToneBroken,
 	ReqResult: ToneOK, ReqMergeReady: ToneOK, ReqCheckMe: ToneOK, ReqNoticeOK: ToneOK,
 }
 

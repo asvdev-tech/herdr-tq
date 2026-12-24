@@ -56,6 +56,8 @@ type WatchSub struct {
 	PRs        []PR        `json:"prs"`
 	// Commits pushed to the default branch without a PR by a push-stage agent; releases are found by them too.
 	Commits []Commit `json:"commits,omitempty"`
+	// Signal is the event the subtask's watcher stage waits for (until = "signal").
+	Signal string `json:"signal,omitempty"`
 	// Branch and Clone let the adapter find a PR without a link.
 	Branch string `json:"branch,omitempty"`
 	Clone  string `json:"clone,omitempty"`
@@ -89,6 +91,16 @@ type NoticeFact struct {
 	Key  string     `json:"key"` // a key once shown never opens a request again
 	Tone model.Tone `json:"tone"`
 	Text string     `json:"text"`
+}
+
+// SignalFact: the event Name happened for subtask Sub (done), or went wrong (failed, with what in Text).
+type SignalFact struct {
+	Sub    string `json:"sub"`
+	Name   string `json:"name"`
+	Done   bool   `json:"done,omitempty"`
+	Failed bool   `json:"failed,omitempty"`
+	Text   string `json:"text,omitempty"`
+	URL    string `json:"url,omitempty"`
 }
 
 // ImageFact: images from the subtask's merged PRs and which are not in the registry yet.

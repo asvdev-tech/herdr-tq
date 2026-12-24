@@ -75,7 +75,8 @@ flowchart LR
   `human`, `agent` (with a skill), `watch` (waits for a fact) or `terminal`.
 - An **agent stage** gets a brief: the task, what was decided, results of earlier stages. The agent
   reports back with `tq report`, and the board moves the subtask on.
-- A **watch stage** waits for a fact from an **adapter**: PR merged, release started, image published.
+- A **watch stage** waits for a fact from an **adapter**: PR merged, release started, image published,
+  or any event of your own (`until = "signal"`: an approval, a signature) from an adapter or `tq signal`.
 - Everything you have to do shows up as **needs me**: a question from an agent, a result to accept, a
   failed check.
 
@@ -89,6 +90,7 @@ Without adapters tq still works — you move subtasks past the PR yourself. With
 |---|---|---|
 | PRs, CI, review threads | `gitlab`, `github` | `glab` / `gh` logged in |
 | Releases | `github-deployments` | `gh` |
+| Events for `until = "signal"` | — | your program, or `tq signal` from a script |
 | Anything else | your program | prints JSON to stdout |
 
 ```toml

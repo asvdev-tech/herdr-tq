@@ -123,6 +123,20 @@ func (c CommandNotices) Find(ctx context.Context, t facts.WatchTarget) ([]facts.
 	return fs, err
 }
 
+type CommandSignals struct{ Command }
+
+func (c CommandSignals) Find(ctx context.Context, t facts.WatchTarget) ([]facts.SignalFact, error) {
+	var fs []facts.SignalFact
+	usable, err := kept(c.call(ctx, t, &fs))
+	if !usable {
+		return nil, err
+	}
+	if cerr := CheckSignals(t, fs); cerr != nil {
+		return nil, cerr
+	}
+	return fs, err
+}
+
 type CommandImages struct{ Command }
 
 func (c CommandImages) Find(ctx context.Context, t facts.WatchTarget) ([]facts.ImageFact, error) {
@@ -247,4 +261,18 @@ func CommandCILog(c Command) func(ctx context.Context, url string) (string, erro
 		err := c.request(ctx, map[string]string{"url": url}, &v)
 		return v.Digest, err
 	}
+}
+
+func CheckSignals(t facts.WatchTarget, fs []facts.SignalFact) error {
+	for _, f := range fs {
+		switch {
+		case !hasSub(t, f.Sub):
+			return i18n.Errorf("signal %s: no subtask %q", f.Name, f.Sub)
+		case f.Name == "":
+			return i18n.Errorf("signal without name: %+v", f)
+		case f.Done == f.Failed:
+			return i18n.Errorf("signal %s: exactly one of done and failed", f.Name)
+		}
+	}
+	return nil
 }

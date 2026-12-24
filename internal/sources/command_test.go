@@ -120,3 +120,23 @@ func TestCommandPRsOldFindings(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// A signal answer: a fact passes, one outside the contract is rejected before it can move a subtask.
+func TestCommandSignals(t *testing.T) {
+	argv, _ := script(t, `echo '[{"sub": "a", "name": "legal_approved", "done": true, "text": "approved"}]'`)
+	got, err := CommandSignals{Command{argv}}.Find(context.Background(), target)
+	if err != nil || len(got) != 1 || !got[0].Done || got[0].Name != "legal_approved" {
+		t.Fatalf("signal fact: %+v %v", got, err)
+	}
+	for name, c := range map[string]struct{ body, want string }{
+		"no name":         {`echo '[{"sub": "a", "done": true}]'`, "without name"},
+		"done and failed": {`echo '[{"sub": "a", "name": "x", "done": true, "failed": true}]'`, "exactly one"},
+		"neither":         {`echo '[{"sub": "a", "name": "x"}]'`, "exactly one"},
+		"foreign subtask": {`echo '[{"sub": "z", "name": "x", "done": true}]'`, `no subtask "z"`},
+	} {
+		argv, _ := script(t, c.body)
+		if _, err := (CommandSignals{Command{argv}}).Find(context.Background(), target); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: expected %q, got %v", name, c.want, err)
+		}
+	}
+}

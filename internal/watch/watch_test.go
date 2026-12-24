@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,36 @@ func (f fakePRs) Find(_ context.Context, t facts.WatchTarget) ([]facts.PRFact, e
 		return facts, nil
 	}
 	return nil, errors.New("bitbucket unavailable")
+}
+
+type fakeSignals struct {
+	asked []string
+	facts []facts.SignalFact
+}
+
+func (f *fakeSignals) Find(_ context.Context, t facts.WatchTarget) ([]facts.SignalFact, error) {
+	f.asked = append(f.asked, t.Key)
+	return f.facts, nil
+}
+
+// The signals adapter is asked only about tasks with a subtask waiting for a signal, and its fact moves it on.
+func TestSignalsAskedOnlyWhenAwaited(t *testing.T) {
+	ctx := context.Background()
+	me, w := setup(t)
+	for _, key := range []string{"PROJ-1", "PROJ-2"} {
+		must(me.NewTask(ctx, "", key, ""))(t)
+		must(me.AddSub(ctx, key, app.SubSpec{Suffix: "a", Title: "A", Route: "approval"}))(t)
+		must(me.StartTask(ctx, key))(t)
+	}
+	must(me.MoveSub(ctx, "PROJ-2", "a", "Approval", ""))(t)
+	sig := &fakeSignals{facts: []facts.SignalFact{{Sub: "a", Name: "legal_approved", Done: true}}}
+	w.Signals = sig
+	if _, err := w.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sig.asked, []string{"PROJ-2"}) || must(me.Show(ctx, "PROJ-2"))(t).Subtasks[0].Stage != "Done" {
+		t.Fatalf("asked about %v; PROJ-2 must move on", sig.asked)
+	}
 }
 
 func setup(t *testing.T) (*app.App, *Watcher) {
