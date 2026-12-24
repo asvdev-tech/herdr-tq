@@ -63,6 +63,30 @@ const RU = {
   "could not start the agent": "не удалось запустить агента",
   "agent question": "вопрос агента",
   "adapter notice": "уведомление адаптера",
+  "agent is waiting": "агент ждёт",
+  "agent stopped": "агент остановился",
+  "stage failed": "стадия не удалась",
+  "degradation after release": "деградация после релиза",
+  "review round limit": "лимит кругов ревью",
+  "result to accept": "результат на приёмку",
+  "CI failed": "CI упал",
+  "automated review": "автоматическое ревью",
+  "ready to merge": "можно вливать",
+  "release is late": "релиз задерживается",
+  "no post-release check": "нет проверки после релиза",
+  "check it yourself": "проверьте сами",
+  "dependency broken": "нарушена зависимость",
+  "tracker": "трекер",
+  "no image": "нет образа",
+  "PR conflict": "конфликт в PR",
+  "changes requested": "просят правки",
+  "release failed": "релиз упал",
+  "no repository": "нет репозитория",
+  "event went wrong": "событие сорвалось",
+  "Event": "Событие",
+  "Event {0} happened": "Событие {0} произошло",
+  "{0}: event {1}": "{0}: событие {1}",
+  "Waits for the event {0} from the signals adapter; by hand or from a script: tq signal {1} {0}": "Ждёт события {0} от адаптера сигналов; руками или из скрипта: tq signal {1} {0}",
   "Reply": "Ответить",
   "Reply in the tab": "Ответить во вкладке",
   "Resolved": "Разобрался",
@@ -197,7 +221,33 @@ function palette(t) {
 const toneColor = (t, tone) => t[tone] ?? t.answer;
 // An answer to these goes to the agent: its question, or what to do after the review round limit.
 const answerable = (r) => r.kind === "question" || r.kind === "rounds";
-const kindTitle = (kind) => (kind === "question" ? tr("agent question") : kind.startsWith("notice_") ? tr("adapter notice") : kind);
+// Request kinds as the person reads them; a kind from a newer tq shows as is.
+const kindTitles = {
+  question: () => tr("agent question"),
+  agent_blocked: () => tr("agent is waiting"),
+  stalled: () => tr("agent stopped"),
+  failure: () => tr("stage failed"),
+  degradation: () => tr("degradation after release"),
+  rounds: () => tr("review round limit"),
+  result: () => tr("result to accept"),
+  ci_failed: () => tr("CI failed"),
+  auto_review: () => tr("automated review"),
+  merge_ready: () => tr("ready to merge"),
+  release_late: () => tr("release is late"),
+  check_missing: () => tr("no post-release check"),
+  check_me: () => tr("check it yourself"),
+  dep_violated: () => tr("dependency broken"),
+  ticket: () => tr("tracker"),
+  no_image: () => tr("no image"),
+  conflict: () => tr("PR conflict"),
+  changes_requested: () => tr("changes requested"),
+  release_failed: () => tr("release failed"),
+  no_repo: () => tr("no repository"),
+  signal_failed: () => tr("event went wrong"),
+};
+const kindTitle = (kind) => (kind.startsWith("notice_") ? tr("adapter notice") : kindTitles[kind]?.() ?? kind);
+// Signal names and paths have no spaces: let them wrap at _ . / - instead of in the middle of a word.
+const breakable = (text) => text.replace(/([_./-])/g, "$1\u200b");
 
 function tint(color, alpha) {
   if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return color;
@@ -891,7 +941,7 @@ export default class Board extends View {
       .child(div().text_size(12).child(s.title))
       .child(h_flex().gap(6).items_start()
         .child(div().pt(4).child(this.dot(t[st.tone] ?? t.muted)))
-        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(st.text)));
+        .child(div().flex_1().min_w(0).text_size(11).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(breakable(st.text))));
   }
 
   // The drag ghost is centered under the pointer wherever the card was grabbed.
@@ -1122,13 +1172,17 @@ export default class Board extends View {
     panel.child(this.titleRow(t, ref, s.title, ["sub", "update", ref, "--title"]));
     panel.child(h_flex().gap(6).items_center()
       .child(this.dot(t[st.tone] ?? t.muted))
-      .child(div().flex_1().min_w(0).text_size(12).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(st.text))
+      .child(div().flex_1().min_w(0).text_size(12).text_color(s.needs_me ? toneColor(t, s.tone) : t.muted).whitespace_normal().child(breakable(st.text)))
       .child(div().text_size(11).text_color(t.dim).child(tr("route {0}", s.route))));
     const active = s.status === "active" && task.status !== "done";
     const r = s.run;
     const agentLive = r && r.status === "running";
     const ready = active && s.handler === "agent" && s.phase === "ready";
-    this.actions(t, panel, [this.subAgentGroup(t, ref, s, active && agentLive, ready)]);
+    const signal = active && s.until === "signal" && { title: tr("Event"),
+      note: tr("Waits for the event {0} from the signals adapter; by hand or from a script: tq signal {1} {0}", s.signal, ref),
+      buttons: [this.button(t, "act-signal", tr("Event {0} happened", s.signal), "primary",
+        (cx) => this.act(cx, ["signal", ref, s.signal], tr("{0}: event {1}", ref, s.signal)))] };
+    this.actions(t, panel, [this.subAgentGroup(t, ref, s, active && agentLive, ready), signal]);
 
     const reqs = task.requests.filter((r) => r.sub === s.suffix);
     if (reqs.length) {
@@ -1175,21 +1229,24 @@ export default class Board extends View {
       }
     }
 
-    panel.child(this.section(t, "PR"));
-    if (s.prs.length) {
-      for (const p of s.prs) {
-        panel.child(v_flex().id(`pr-${p.repo}-${p.number}`).p(8).gap(2).rounded(6).bg(t.background).border_1().border_color(t.border)
-          .when(Boolean(p.url), (el) => el.cursor_pointer().hover((x) => x.border_color(t.accent))
-            .on_click((_e, cx) => { cx.stop_propagation(); openUrl(p.url); }))
-          .child(h_flex().gap(6).items_center()
-            .child(div().text_size(12).font_semibold().text_color(t.accent).child(`${p.repo} #${p.number} ↗`))
-            .child(div().flex_1())
-            .child(this.pill(tr(p.state === "merged" ? "merged" : p.state === "declined" ? "declined" : "open"), p.state === "merged" ? t.closable : t.muted)))
-          .child(div().text_size(11).text_color(p.ci === "failed" ? t.blocked : t.muted)
-            .child(tr("CI: {0} · comments: {1}", p.ci, p.open_threads))));
+    // A route without code has no PRs: the section would only say "none yet".
+    if (s.with_code || s.prs.length) {
+      panel.child(this.section(t, "PR"));
+      if (s.prs.length) {
+        for (const p of s.prs) {
+          panel.child(v_flex().id(`pr-${p.repo}-${p.number}`).p(8).gap(2).rounded(6).bg(t.background).border_1().border_color(t.border)
+            .when(Boolean(p.url), (el) => el.cursor_pointer().hover((x) => x.border_color(t.accent))
+              .on_click((_e, cx) => { cx.stop_propagation(); openUrl(p.url); }))
+            .child(h_flex().gap(6).items_center()
+              .child(div().text_size(12).font_semibold().text_color(t.accent).child(`${p.repo} #${p.number} ↗`))
+              .child(div().flex_1())
+              .child(this.pill(tr(p.state === "merged" ? "merged" : p.state === "declined" ? "declined" : "open"), p.state === "merged" ? t.closable : t.muted)))
+            .child(div().text_size(11).text_color(p.ci === "failed" ? t.blocked : t.muted)
+              .child(tr("CI: {0} · comments: {1}", p.ci, p.open_threads))));
+        }
+      } else {
+        panel.child(div().text_size(12).text_color(t.dim).child(tr("None yet — they appear when the watcher finds them or someone links them")));
       }
-    } else {
-      panel.child(div().text_size(12).text_color(t.dim).child(tr("None yet — they appear when the watcher finds them or someone links them")));
     }
 
     if (s.worktrees?.length) panel.child(this.code(t, ref, s));

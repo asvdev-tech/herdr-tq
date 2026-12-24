@@ -35,6 +35,8 @@ type SubView struct {
 	Stage          string              `json:"stage"`
 	Handler        model.Handler       `json:"handler"`
 	Until          string              `json:"until,omitempty"`
+	Signal         string              `json:"signal,omitempty"`    // the event a stage with until = "signal" waits for
+	WithCode       bool                `json:"with_code,omitempty"` // the route works with code: PRs, a repository
 	Background     bool                `json:"background,omitempty"`
 	StartAfter     string              `json:"start_after,omitempty"`
 	Phase          model.Phase         `json:"phase"`
@@ -208,8 +210,9 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 			}
 		}
 		if st, ok := a.cfg.Routes[s.Route].Stage(s.Stage); ok {
-			sv.Handler, sv.Until, sv.Background, sv.StartAfter = st.Handler, st.Until, st.Background, st.StartAfter
+			sv.Handler, sv.Until, sv.Signal, sv.Background, sv.StartAfter = st.Handler, st.Until, st.Signal, st.Background, st.StartAfter
 		}
+		sv.WithCode = a.cfg.Routes[s.Route].NeedsRepo()
 		for _, d := range deps {
 			sv.Deps = append(sv.Deps, DepView{On: d.On, Until: d.Until, Satisfied: d.Satisfied()})
 			if !d.Satisfied() && s.Status == model.SubActive && a.cfg.Routes[s.Route].Index(s.Stage) == 0 {

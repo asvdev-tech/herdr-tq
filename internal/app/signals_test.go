@@ -21,8 +21,11 @@ func TestSignalMovesOn(t *testing.T) {
 		t.Fatal("a route waiting only for signals works without code")
 	}
 	s.move("Approval")
-	if st := s.card().State.Text; st != "waiting for legal_approved" {
-		t.Fatalf("the board names the event: %q", st)
+	if c := s.card(); c.State.Text != "waiting for legal_approved" || c.Signal != "legal_approved" || c.WithCode {
+		t.Fatalf("the board names the event and shows no PR section: %q %q %v", c.State.Text, c.Signal, c.WithCode)
+	}
+	if !h.sub("PROJ-90", SubSpec{Suffix: "code", Route: "quick"}).card().WithCode {
+		t.Fatal("a code route keeps the PR section")
 	}
 	h.signals("PROJ-90", SignalFact{Sub: "a", Name: "other_event", Done: true})
 	if v := s.view(); v.Stage != "Approval" {
