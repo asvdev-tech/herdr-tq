@@ -72,7 +72,7 @@ func TestClosableClosesWithoutReason(t *testing.T) {
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-31", ""))(t)
 	must(a.StartTask(ctx, "PROJ-31"))(t)
-	must(a.AddSub(ctx, "PROJ-31", SubSpec{Suffix: "a", Title: "A", Route: "quick"}))(t)
+	must(a.AddSub(ctx, "PROJ-31", SubSpec{Suffix: "a", Title: "A", Route: "quick", Repo: "/src/x"}))(t)
 	if v := must(a.Show(ctx, "PROJ-31"))(t); v.Labels.Closable {
 		t.Fatal("a subtask in Todo: too early to close")
 	}
@@ -153,9 +153,9 @@ func TestBoardOrder(t *testing.T) {
 	start("PROJ-42") // regular, older
 	now = now.Add(time.Hour)
 	start("PROJ-43") // regular, fresher
-	must(a.AddSub(ctx, "PROJ-43", SubSpec{Suffix: "a", Title: "A", Route: "quick"}))(t)
+	must(a.AddSub(ctx, "PROJ-43", SubSpec{Suffix: "a", Title: "A", Route: "quick", Repo: "/src/x"}))(t)
 	start("PROJ-44") // closable
-	must(a.AddSub(ctx, "PROJ-44", SubSpec{Suffix: "a", Title: "A", Route: "quick"}))(t)
+	must(a.AddSub(ctx, "PROJ-44", SubSpec{Suffix: "a", Title: "A", Route: "quick", Repo: "/src/x"}))(t)
 	must(a.MoveSub(ctx, "PROJ-44", "a", "Done", "done"))(t)
 	failTracker = true
 	start("PROJ-45") // needs me: the ticket was not moved

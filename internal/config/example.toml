@@ -54,7 +54,8 @@ agent = "claude"
 # ticket_on_close = "Done"
 
 # Stage handlers: human, agent (with skill), watch (with until; needs an adapter), terminal. The other fields
-# (continue, on_changes, requires, optional, push, wake) — the tq skill, references/setup.md.
+# (continue, on_changes, requires, optional, push, wake, workdir) — the tq skill, references/setup.md.
+# Work without code: workdir = "task" runs the agent in the task folder, the subtask needs no repository.
 # With adapters, wake = "Dev" hands any failure the watcher sees at a stage to the Dev session:
 #   {stage = "Review",  handler = "watch", until = "prs_merged", wake = "Dev"},
 #   {stage = "Release", handler = "watch", until = "release_started", wake = "Dev"},

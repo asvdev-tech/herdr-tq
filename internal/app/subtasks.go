@@ -85,6 +85,10 @@ func (a *App) addSubTx(tx *store.Tx, t store.Task, spec SubSpec) (store.Subtask,
 		return existing, false, err
 	}
 
+	if route.NeedsRepo() && spec.Repo == "" {
+		return store.Subtask{}, false, errNoRepo(spec.Route)
+	}
+
 	first := route.First()
 	sub := store.Subtask{
 		TaskID: t.ID, Suffix: spec.Suffix, Title: spec.Title, Route: spec.Route, Stage: first.Name,
@@ -105,6 +109,10 @@ func (a *App) addSubTx(tx *store.Tx, t store.Task, spec SubSpec) (store.Subtask,
 	}
 	err = tx.AddEvent(t.ID, &sub.ID, a.Actor, "sub.created", payload(map[string]any{"title": spec.Title, "route": spec.Route}))
 	return sub, true, err
+}
+
+func errNoRepo(route string) error {
+	return usage("route %s works with code — the subtask needs a repository: a local clone (--repo)", route)
 }
 
 type afterSpec struct{ on, until string }

@@ -348,6 +348,11 @@ func (e *docEdit) updateSub(c, d SubDoc) error {
 	if err != nil {
 		return err
 	}
+	// Old subtasks without a repository stay editable; the edit itself must not leave one without it.
+	route := strings.TrimSpace(d.Route)
+	if r, ok := e.a.cfg.Routes[route]; ok && repo == "" && r.NeedsRepo() && (s.Repo != "" || route != s.Route) {
+		return errNoRepo(route)
+	}
 	if repo != s.Repo {
 		if err := e.a.setRepo(e.tx, s, repo, false); err != nil {
 			return err

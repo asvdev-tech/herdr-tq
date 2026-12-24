@@ -58,7 +58,7 @@ func TestOnceAppliesFactsAndRecordsErrors(t *testing.T) {
 		if _, err := me.NewTask(ctx, "", key, ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := me.AddSub(ctx, key, app.SubSpec{Suffix: "a", Title: "A"}); err != nil {
+		if _, err := me.AddSub(ctx, key, app.SubSpec{Suffix: "a", Title: "A", Repo: "/src/a"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := me.MoveSub(ctx, key, "a", "Review", "the watcher will find the PR"); err != nil {
@@ -163,7 +163,7 @@ func TestReleaseFactsApplied(t *testing.T) {
 	ctx := context.Background()
 	me, w := setup(t)
 	must(me.NewTask(ctx, "", "PROJ-1", ""))(t)
-	must(me.AddSub(ctx, "PROJ-1", app.SubSpec{Suffix: "a", Title: "A", Route: "feature-service"}))(t)
+	must(me.AddSub(ctx, "PROJ-1", app.SubSpec{Suffix: "a", Title: "A", Route: "feature-service", Repo: "/src/a"}))(t)
 	must(me.MoveSub(ctx, "PROJ-1", "a", "Merged", ""))(t)
 	rel := &fakeReleases{facts: map[string][]facts.ReleaseFact{}}
 	w.Releases = rel

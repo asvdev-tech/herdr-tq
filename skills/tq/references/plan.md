@@ -5,7 +5,8 @@ Write to the registry only through `tq` (`tq --help`). Read with `tq show <task>
 - Bring from the tracker — `tq import KEY`.
 - Break down: gather context (ticket, links, code), discuss the solution with me, propose subtasks — one
   per PR/service: suffix, title, route (by how it is rolled out; routes with explanations are in `[routes]` in `~/.config/tq/config.toml`), repository, dependencies. After "ok" —
-  `tq sub add … --repo <clone> --note "…"`. If the decision is already made, skip the route's research stage (`--skip <stage>`).
+  `tq sub add … --repo <clone> --note "…"`; a route that works with code does not take a subtask without
+  `--repo`, so ask where the clone is. If the decision is already made, skip the route's research stage (`--skip <stage>`).
 - Suffix — a short name of what the subtask changes: `api`, `client`, `migration`, `alerts`; not letters or
   numbers. It becomes part of the branch, worktree and workspace names, and of `--after` dependencies.
 - `--note` — what was decided, 3–10 lines in plain words: what to do and how to tell it is done.

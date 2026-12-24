@@ -113,6 +113,9 @@ func (w *Watcher) Once(ctx context.Context) (Status, error) {
 	if err := w.App.RemindRelease(ctx, w.ReleaseTimeout); err != nil {
 		st.Errors = append(st.Errors, i18n.T("release or image reminder: %v", err))
 	}
+	if err := w.App.RemindRepo(ctx); err != nil {
+		st.Errors = append(st.Errors, i18n.T("subtasks without a repository: %v", err))
+	}
 	for _, err := range w.App.WatchAgents(ctx) {
 		st.Errors = append(st.Errors, err.Error())
 	}

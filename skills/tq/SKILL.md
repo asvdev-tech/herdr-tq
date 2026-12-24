@@ -25,7 +25,8 @@ If the brief also names addon skills, load them too; where they disagree with th
 
 ## Contract for an agent on a stage
 
-The stage brief is in the first message. Run commands from your worktree.
+The stage brief is in the first message. Run commands from your worktree; in the task folder (a stage with
+`workdir = "task"`) add `--run N` from the brief.
 
 - `tq report success "outcome"` — the stage is done and the subtask moves on; `tq report fail "what blocks it"`.
 - `tq link pr <url>` — right after you open a PR.

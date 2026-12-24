@@ -72,7 +72,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	mustRun(t, "sub", "add", "PROJ-500", "a", "backend:", "API", "--repo", "/src/a")
-	mustRun(t, "sub", "add", "PROJ-500", "b", "frontend: client", "--after", "a:observation", "--skip", "research")
+	mustRun(t, "sub", "add", "PROJ-500", "b", "frontend: client", "--after", "a:observation", "--skip", "research", "--repo", "/src/x")
 	mustRun(t, "check", "add", "PROJ-500", "update the docs")
 
 	v := show(t, "PROJ-500")
@@ -149,7 +149,7 @@ func TestPauseAndPromote(t *testing.T) {
 	}
 
 	mustRun(t, "check", "add", "L-1", "agree with security")
-	mustRun(t, "check", "promote", "L-1", "1", "ib", "--route", "quick")
+	mustRun(t, "check", "promote", "L-1", "1", "ib", "--route", "quick", "--repo", "/src/x")
 	v := show(t, "L-1")
 	if len(v.Subtasks) != 1 || v.Subtasks[0].Route != "quick" || v.Checklist[0].PromotedTo != "ib" {
 		t.Fatalf("promote: %+v", v)
@@ -162,8 +162,8 @@ func TestPauseAndPromote(t *testing.T) {
 func TestErrors(t *testing.T) {
 	setup(t)
 	mustRun(t, "new", "X", "--ticket", "PROJ-1", "--profile", "personal")
-	mustRun(t, "sub", "add", "PROJ-1", "a", "A")
-	mustRun(t, "sub", "add", "PROJ-1", "b", "B", "--after", "a")
+	mustRun(t, "sub", "add", "PROJ-1", "a", "A", "--repo", "/src/x")
+	mustRun(t, "sub", "add", "PROJ-1", "b", "B", "--after", "a", "--repo", "/src/x")
 
 	// The board relies on the exit code, error.code in JSON and the message; needs_reason also has violations.
 	cases := []struct {
@@ -179,6 +179,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"sub", "add", "PROJ-1", "Bad Suffix", "t"}, 2, "usage", "suffix", ""},
 		{[]string{"sub", "add", "PROJ-1", "a", "another title"}, 2, "usage", "with another title", ""},
 		{[]string{"sub", "add", "PROJ-1", "c", "C", "--skip", "Dev"}, 2, "usage", "cannot be skipped", ""},
+		{[]string{"sub", "add", "PROJ-1", "d", "D"}, 2, "usage", "works with code", ""},
 		{[]string{"sub", "update", "PROJ-1/a", "--after", "b"}, 2, "usage", "cycle", ""},
 		{[]string{"sub", "update", "PROJ-1/a", "--after", "a"}, 2, "usage", "on itself", ""},
 		{[]string{"move", "PROJ-1", "Dev"}, 2, "usage", "<task>/<suffix>", ""},
@@ -216,7 +217,7 @@ func TestBoardJSON(t *testing.T) {
 	setup(t)
 	mustRun(t, "new", "First", "--ticket", "PROJ-1")
 	mustRun(t, "new", "Second", "--ticket", "PROJ-2")
-	mustRun(t, "sub", "add", "PROJ-2", "a", "A")
+	mustRun(t, "sub", "add", "PROJ-2", "a", "A", "--repo", "/src/x")
 	mustRun(t, "move", "PROJ-2/a", "Done")
 
 	var b app.BoardView
@@ -249,8 +250,8 @@ func addRequest(t *testing.T, dir, task, sub string) {
 func TestRequests(t *testing.T) {
 	dir := setup(t)
 	mustRun(t, "new", "X", "--ticket", "PROJ-1", "--profile", "personal")
-	mustRun(t, "sub", "add", "PROJ-1", "a", "A")
-	mustRun(t, "sub", "add", "PROJ-1", "b", "B")
+	mustRun(t, "sub", "add", "PROJ-1", "a", "A", "--repo", "/src/x")
+	mustRun(t, "sub", "add", "PROJ-1", "b", "B", "--repo", "/src/x")
 	mustRun(t, "move", "PROJ-1/a", "Review", "--reason", "PR elsewhere")
 	mustRun(t, "move", "PROJ-1/b", "Review", "--reason", "PR elsewhere")
 
@@ -278,8 +279,8 @@ func TestRequests(t *testing.T) {
 func TestVerify(t *testing.T) {
 	setup(t)
 	mustRun(t, "new", "X", "--ticket", "PROJ-1", "--profile", "personal")
-	mustRun(t, "sub", "add", "PROJ-1", "a", "A")
-	mustRun(t, "sub", "add", "PROJ-1", "q", "Q", "--route", "quick")
+	mustRun(t, "sub", "add", "PROJ-1", "a", "A", "--repo", "/src/x")
+	mustRun(t, "sub", "add", "PROJ-1", "q", "Q", "--route", "quick", "--repo", "/src/x")
 
 	v := show(t, "PROJ-1")
 	if a := v.Subtasks[0]; a.CheckTemplate != "service" || !strings.Contains(a.CheckText, "error rate") {
@@ -328,8 +329,8 @@ func TestNoConfig(t *testing.T) {
 func TestSubUpdateCombinesFlags(t *testing.T) {
 	setup(t)
 	mustRun(t, "new", "X", "--ticket", "PROJ-9", "--profile", "personal")
-	mustRun(t, "sub", "add", "PROJ-9", "a", "A")
-	mustRun(t, "sub", "add", "PROJ-9", "b", "B")
+	mustRun(t, "sub", "add", "PROJ-9", "a", "A", "--repo", "/src/x")
+	mustRun(t, "sub", "add", "PROJ-9", "b", "B", "--repo", "/src/x")
 	mustRun(t, "sub", "update", "PROJ-9/b", "--title", "Bee", "--note", "decided so", "--order", "1", "--after", "a")
 	v := show(t, "PROJ-9")
 	b := v.Subtasks[0]
@@ -416,8 +417,8 @@ func TestTextOutput(t *testing.T) {
 	setup(t)
 	mustRun(t, "new", "Support X", "--ticket", "PROJ-1", "--profile", "work")
 	mustRun(t, "start", "PROJ-1")
-	mustRun(t, "sub", "add", "PROJ-1", "a", "API", "--route", "quick", "--note", "build the API")
-	mustRun(t, "sub", "add", "PROJ-1", "b", "UI", "--route", "quick", "--after", "a")
+	mustRun(t, "sub", "add", "PROJ-1", "a", "API", "--route", "quick", "--note", "build the API", "--repo", "/src/x")
+	mustRun(t, "sub", "add", "PROJ-1", "b", "UI", "--route", "quick", "--after", "a", "--repo", "/src/x")
 	mustRun(t, "check", "add", "PROJ-1", "post to the channel")
 	mustRun(t, "new", "Local")
 	for name, args := range map[string][]string{"list": {"list"}, "show": {"show", "PROJ-1"}} {

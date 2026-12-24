@@ -52,7 +52,7 @@ func TestRemindRelease(t *testing.T) {
 	ctx := context.Background()
 	a := newApp(t)
 	must(a.NewTask(ctx, "X", "PROJ-23", ""))(t)
-	must(a.AddSub(ctx, "PROJ-23", SubSpec{Suffix: "a", Title: "A"}))(t)
+	must(a.AddSub(ctx, "PROJ-23", SubSpec{Suffix: "a", Title: "A", Repo: "/src/x"}))(t)
 	must(a.MoveSub(ctx, "PROJ-23", "a", "Merged", "test"))(t)
 	if err := a.RemindRelease(ctx, time.Hour); err != nil || len(must(a.Show(ctx, "PROJ-23"))(t).Requests) != 0 {
 		t.Fatal("too early to remind")

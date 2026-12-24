@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"os"
@@ -58,6 +59,9 @@ func (h *harness) sub(key string, spec SubSpec) *subH {
 	if spec.Title == "" {
 		spec.Title = strings.ToUpper(spec.Suffix)
 	}
+	if spec.Repo == "" && h.a.cfg.Routes[cmp.Or(spec.Route, h.a.cfg.DefaultRoute)].NeedsRepo() {
+		spec.Repo = h.repo()
+	}
 	must(h.a.AddSub(h.ctx, key, spec))(h)
 	return &subH{h, key, spec.Suffix}
 }
@@ -65,9 +69,6 @@ func (h *harness) sub(key string, spec SubSpec) *subH {
 // inDev is a subtask with a repository in Dev: almost every agent scenario starts so.
 func (h *harness) inDev(key string, spec SubSpec) *subH {
 	h.Helper()
-	if spec.Repo == "" {
-		spec.Repo = h.repo()
-	}
 	s := h.sub(key, spec)
 	s.move("Dev")
 	return s

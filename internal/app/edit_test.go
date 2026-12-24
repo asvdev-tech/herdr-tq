@@ -34,7 +34,7 @@ func TestEditRoundTrip(t *testing.T) {
 	h.sub("PROJ-70", SubSpec{Suffix: "a", Note: "Do it \"so\"\nand 'so' \\ with ''' inside"})
 	h.sub("PROJ-70", SubSpec{Suffix: "b", Route: "research", After: []string{"a:Dev"}})
 	must(h.a.CheckAdd(h.ctx, "PROJ-70", `item with "quotes"`))(t)
-	must(h.a.CheckPromote(h.ctx, "PROJ-70", 1, "c", "quick"))(t)
+	must(h.a.CheckPromote(h.ctx, "PROJ-70", 1, "c", "quick", h.repo()))(t)
 	must(h.a.CheckAdd(h.ctx, "PROJ-70", "second"))(t)
 	must(h.a.CancelSub(h.ctx, "PROJ-70", "c", "not needed"))(t)
 	events := len(must(h.a.Log(h.ctx, "PROJ-70", 100))(t))
@@ -62,8 +62,8 @@ func TestEditRewritesWholeTask(t *testing.T) {
 	subDoc(&doc, "a").Title, subDoc(&doc, "a").Note = "A2", "decided"
 	subDoc(&doc, "a").Skip = []string{"Research"}
 	doc.Sub = append([]SubDoc{doc.Sub[1], doc.Sub[0]},
-		SubDoc{Suffix: "d", Title: "D", Route: "quick", After: []string{"e"}},
-		SubDoc{Suffix: "e", Title: "E", Route: "quick"})
+		SubDoc{Suffix: "d", Title: "D", Route: "quick", After: []string{"e"}, Repo: h.repo()},
+		SubDoc{Suffix: "e", Title: "E", Route: "quick", Repo: h.repo()})
 	res := h.edit("PROJ-71", doc)
 
 	v := res.Task
@@ -144,6 +144,12 @@ func TestEditRejects(t *testing.T) {
 		{"foreign ticket", "already linked", func(h *harness, d *TaskDoc) {
 			must(h.a.NewTask(h.ctx, "Y", "PROJ-74", ""))(h)
 			d.Ticket = "PROJ-74"
+		}},
+		{"repository removed", "works with code", func(_ *harness, d *TaskDoc) { subDoc(d, "a").Repo = "" }},
+		{"code route without a repository", "works with code", func(h *harness, d *TaskDoc) {
+			h.sub("PROJ-73", SubSpec{Suffix: "n", Route: "notes"})
+			*d = h.doc("PROJ-73")
+			subDoc(d, "n").Route = "quick"
 		}},
 		{"no profile", "no profile", func(_ *harness, d *TaskDoc) { d.Profile = "nope" }},
 		{"empty item", "empty item", func(_ *harness, d *TaskDoc) { d.Check = []CheckDoc{{Text: " "}} }},

@@ -30,6 +30,12 @@ const (
 	UntilArtifactPublished = "artifact_published"
 )
 
+// Workdir of an agent stage: a worktree of the subtask's repository (the default) or the task folder.
+const (
+	WorkdirRepo = "repo"
+	WorkdirTask = "task"
+)
+
 // StartAfterReleaseDeployed: the stage agent starts once the release is deployed.
 const StartAfterReleaseDeployed = "release_deployed"
 
@@ -81,13 +87,25 @@ type Stage struct {
 	OnChanges string `toml:"on_changes" json:"on_changes,omitempty"`
 	MaxRounds int    `toml:"max_rounds" json:"max_rounds,omitempty"`
 	// Push: the stage agent pushes to the default branch without a PR; tq keeps the reported commit to find the release.
-	Push bool `toml:"push" json:"push,omitempty"`
+	Push    bool   `toml:"push" json:"push,omitempty"`
+	Workdir string `toml:"workdir" json:"workdir,omitempty"`
 }
 
 type Route []Stage
 
 // Observes: a post-rollout observation stage whose agent starts on an event and reports pass/degraded.
 func (s Stage) Observes() bool { return s.Background || s.StartAfter != "" }
+
+// InTaskDir: the agent works in the task folder, not in a worktree.
+func (s Stage) InTaskDir() bool { return s.Workdir == WorkdirTask }
+
+// NeedsRepo: the route works with code — an agent in a worktree, a push, or a watcher waiting for a PR or
+// a release; its subtasks cannot be without a repository.
+func (r Route) NeedsRepo() bool {
+	return slices.ContainsFunc(r, func(s Stage) bool {
+		return s.Handler == HandlerWatch || s.Push || (s.Handler == HandlerAgent && !s.Background && !s.InTaskDir())
+	})
+}
 
 func (r Route) Index(name string) int {
 	return slices.IndexFunc(r, func(s Stage) bool { return s.Name == name })
@@ -182,6 +200,14 @@ func (r Route) Validate(name string) error {
 		if (s.Continue != "" || s.OnChanges != "") && s.Handler != HandlerAgent {
 			return i18n.Errorf("route %s: continue and on_changes are allowed only on an agent stage (%s)", name, s.Name)
 		}
+		switch {
+		case s.Workdir != "" && s.Workdir != WorkdirRepo && s.Workdir != WorkdirTask:
+			return i18n.Errorf("route %s: stage %s has workdir = %q — only %q or %q", name, s.Name, s.Workdir, WorkdirRepo, WorkdirTask)
+		case s.Workdir != "" && (s.Handler != HandlerAgent || s.Background):
+			return i18n.Errorf("route %s: workdir is allowed only on an agent stage in a tab (%s)", name, s.Name)
+		case s.InTaskDir() && s.Push:
+			return i18n.Errorf("route %s: stage %s pushes code, so it cannot work in the task folder", name, s.Name)
+		}
 		if s.Requires != "" && s.Requires != RequiresCheck {
 			return i18n.Errorf("route %s: stage %s has an unknown requirement %q", name, s.Name, s.Requires)
 		}
@@ -197,6 +223,10 @@ func (r Route) Validate(name string) error {
 			if ref != "" && !seen[ref] {
 				return i18n.Errorf("route %s: stage %s refers to an unknown stage %q", name, s.Name, ref)
 			}
+		}
+		// The agent session lives in its folder: it cannot be resumed from another one.
+		if c, _ := r.Stage(s.Continue); s.Continue != "" && c.InTaskDir() != s.InTaskDir() {
+			return i18n.Errorf("route %s: stage %s continues %s, which works in another folder (workdir)", name, s.Name, s.Continue)
 		}
 	}
 	return nil

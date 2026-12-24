@@ -40,6 +40,10 @@ Read the whole config first.
     `artifact_published` — needs an adapter that reports it;
   - `push = true` on an agent stage — the agent merges into the default branch itself, no PR; tq
     records the pushed commit for release lookup (`references/push.md`). For people who work without PRs;
+  - `workdir = "task"` on an agent stage — the agent works in the task folder, without a repository: for
+    work without code (a report, a draft, an analysis). By default an agent works in a worktree of the
+    subtask's repository. A route with a worktree agent, a push or a watch stage works with code, and tq
+    does not create its subtasks without `--repo`;
   - `continue = "Dev"` — the agent continues that stage's session; `on_changes = "Dev"` + `max_rounds` — where
     a "changes" outcome returns and how many rounds before the person is called; `optional` — the stage can
     be skipped per subtask; `requires = "check"` — needs a post-release check; `start_after =
@@ -51,8 +55,9 @@ Read the whole config first.
     `[profiles.*.skills]` swap them. Without `wake` only the person is called. With an adapter, propose
     `wake = "Dev"` on its watch stages.
 
-  Ask whether there are subtasks without code worth tracking by stages (approvals, waiting for others):
-  add a route like `{stage = "Waiting", handler = "human", title = "Waiting for others"}`. Do not add
+  Ask whether there are subtasks without code worth tracking by stages (approvals, waiting for others,
+  reports): add a route of human stages like `{stage = "Waiting", handler = "human", title = "Waiting for
+  others"}` and agent stages with `workdir = "task"`. Do not add
   stages "just in case": empty columns only clutter.
 - **Post-release checks** (`[checks]`): what the person looks at after a deploy — dashboards, metrics,
   logs, alerts, how long. One entry per kind of service: `title`, `text` (the observation agent's brief),

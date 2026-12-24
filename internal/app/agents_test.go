@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,10 +38,6 @@ func agentLifecycle(t *testing.T, route string) {
 	}
 	s := h.sub("PROJ-7", SubSpec{Title: "API", Route: route, Skip: skipResearch(route)})
 	s.move("Dev")
-	if _, err := h.a.StartAgent(h.ctx, "PROJ-7", "a"); err == nil || !strings.Contains(err.Error(), "--repo") {
-		t.Fatalf("without a repository the hint mentions --repo: %v", err)
-	}
-	must(h.a.UpdateSub(h.ctx, "PROJ-7", "a", SubPatch{Repo: new(h.repo()), Trust: false}))(t)
 
 	dev := s.start()
 	if dev.Worktree != filepath.Join(h.a.cfg.WorktreesDir, "backend", "PROJ-7-a") || dev.Terminal != "t1" {
@@ -1023,5 +1020,47 @@ func TestDialogRequestGoesWhenAgentWaitsForAnswer(t *testing.T) {
 	h.watch()
 	if k := h.requests("PROJ-24"); !slices.Equal(k, []string{"stalled"}) {
 		t.Fatalf("an exited agent waits for nothing: %v", k)
+	}
+}
+
+// workdir = "task": no repository needed, the agent works in the task folder and reports with --run.
+func TestTaskDirStage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.sub("PROJ-80", SubSpec{Route: "notes"})
+	s.move("Draft")
+	run := s.start()
+	dir := must(h.a.TaskDir(h.ctx, "PROJ-80"))(t)
+	if _, spec := h.started(); spec.Folder != dir || run.Worktree != "" {
+		t.Fatalf("the agent runs in the task folder %s: %+v, worktree %q", dir, spec, run.Worktree)
+	}
+	if v := s.view(); len(v.Worktrees) != 0 {
+		t.Fatalf("the task folder is not a worktree: tq would remove it on close: %v", v.Worktrees)
+	}
+	brief := string(must(os.ReadFile(run.Brief))(t))
+	if !strings.Contains(brief, fmt.Sprintf("--run %d", run.Run)) || strings.Contains(brief, "branch `") {
+		t.Fatalf("brief: report with --run, no branch:\n%s", brief)
+	}
+}
+
+// A subtask on a code route left without a repository from before: I get a request, and it closes once
+// the repository is set.
+func TestRemindRepo(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.sub("PROJ-81", SubSpec{})
+	must0(h.a.store.Write(h.ctx, func(tx *store.Tx) error {
+		task := must(tx.TaskByRef("PROJ-81"))(t)
+		return tx.SetSubRepo(must(tx.SubBySuffix(task.ID, "a"))(t).ID, "")
+	}))(t)
+	for range 2 {
+		must0(h.a.RemindRepo(h.ctx))(t)
+	}
+	if reqs := h.show("PROJ-81").Requests; len(reqs) != 1 || reqs[0].Kind != model.ReqNoRepo || !strings.Contains(reqs[0].Text, "--repo") {
+		t.Fatalf("one request with the hint: %+v", reqs)
+	}
+	must(h.a.UpdateSub(h.ctx, "PROJ-81", "a", SubPatch{Repo: new(h.repo())}))(t)
+	if reqs := h.requests("PROJ-81"); len(reqs) != 0 {
+		t.Fatalf("the repository is set, the request is closed: %+v", reqs)
 	}
 }

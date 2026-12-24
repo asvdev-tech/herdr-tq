@@ -91,7 +91,7 @@ var commands = []command{
 
 	{group: groupChecklist, name: "check add", args: "<task> <text>", min: 2},
 	{group: groupChecklist, name: "check done|undo", args: "<task> <N>", min: 2},
-	{group: groupChecklist, name: "check promote", args: "<task> <N> <suffix>", min: 3, flags: []string{"route R"}},
+	{group: groupChecklist, name: "check promote", args: "<task> <N> <suffix>", min: 3, flags: []string{"route R", "repo PATH"}},
 }
 
 // groups are the two-word commands: "sub add", "check done", "link pr".

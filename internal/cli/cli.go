@@ -701,7 +701,7 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		if err != nil {
 			return usageErr("item number: %s", pos[1])
 		}
-		res, err := r.app.CheckPromote(ctx, pos[0], n, pos[2], *route)
+		res, err := r.app.CheckPromote(ctx, pos[0], n, pos[2], *route, *repo)
 		if err != nil {
 			return err
 		}

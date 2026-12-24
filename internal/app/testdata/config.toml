@@ -129,6 +129,13 @@ direct = [
   {stage = "Release", handler = "watch", until = "release_started"},
   {stage = "Done",    handler = "terminal"},
 ]
+# Work without code: the agent drafts in the task folder.
+notes = [
+  {stage = "Todo",   handler = "human"},
+  {stage = "Draft",  handler = "agent", skill = "my/notes", workdir = "task"},
+  {stage = "Accept", handler = "human", title = "Ready for me"},
+  {stage = "Done",   handler = "terminal"},
+]
 research = [
   {stage = "Todo",     handler = "human"},
   {stage = "Research", handler = "agent", skill = "tq/research"},
