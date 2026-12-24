@@ -207,8 +207,9 @@ func init() {
 		"Restart: tq run %s/%s":                        "Перезапустить: tq run %s/%s",
 		"The agent is waiting in its tab: %s":          "Агент ждёт во вкладке: %s",
 		"The agent is waiting in its tab to confirm trust in the folder. To stop it asking for this repository: tq sub update %s/%s --repo %s --trust": "Агент ждёт подтверждения доверия к папке во вкладке. Чтобы не спрашивал для этого репозитория: tq sub update %s/%s --repo %s --trust",
+		"The agent is waiting in its tab to confirm trust in the folder — confirm it there":                                                            "Агент ждёт подтверждения доверия к папке во вкладке — подтвердите там",
 		"The agent did not start within %s — look into the tab (a shell prompt at startup, e.g. an oh-my-zsh update?)":                                 "Агент не стартовал за %s — загляните во вкладку (вопрос shell при старте, например обновление oh-my-zsh?)",
-		"The agent is waiting for your answer in its tab": "Агент ждёт вашего ответа во вкладке",
+		"The agent is waiting for your answer in its tab":                                                                                              "Агент ждёт вашего ответа во вкладке",
 		// planner.go
 		"Work by the skill %s. Task %s \"%s\": gather context, discuss the solution and plan with me, create subtasks.": "Работай по скиллу %s. Задача %s «%s»: собери контекст, обсуди со мной решение и план, заведи подзадачи.",
 		"Answer in this language: %s.": "Отвечай на языке: %s.",

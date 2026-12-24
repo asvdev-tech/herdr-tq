@@ -122,7 +122,10 @@ func (a *App) judgeRun(ctx context.Context, r store.Run, st agents.State, now ti
 				msg = st.Kind
 			}
 			wait, text = run+":"+msg+since, i18n.T("The agent is waiting in its tab: %s", msg)
-			if strings.Contains(msg, "trust") {
+			switch {
+			case strings.Contains(msg, "trust") && s.Repo == "":
+				text = i18n.T("The agent is waiting in its tab to confirm trust in the folder — confirm it there")
+			case strings.Contains(msg, "trust"):
 				text = i18n.T("The agent is waiting in its tab to confirm trust in the folder. To stop it asking for this repository: tq sub update %s/%s --repo %s --trust",
 					t.Key(), s.Suffix, s.Repo)
 			}

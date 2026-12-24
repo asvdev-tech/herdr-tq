@@ -196,6 +196,21 @@ func TestWatchAgents(t *testing.T) {
 	}
 }
 
+// An agent in the task folder stuck on the trust dialog: the hint has no --repo, there is no repository.
+func TestTrustHintWithoutRepo(t *testing.T) {
+	t.Parallel()
+	fx := &stateExec{}
+	h := newHarness(t, fx)
+	s := h.sub("PROJ-82", SubSpec{Route: "notes"})
+	s.move("Draft")
+	s.start()
+	fx.state = agents.State{Live: true, State: "blocked", Kind: "permission", Msg: "trust this folder"}
+	h.watch()
+	if reqs := h.show("PROJ-82").Requests; len(reqs) != 1 || strings.Contains(reqs[0].Text, "--repo") || !strings.Contains(reqs[0].Text, "trust") {
+		t.Fatalf("confirm trust in the tab, no tq sub update: %+v", reqs)
+	}
+}
+
 func TestWakeOnReviewFindings(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
