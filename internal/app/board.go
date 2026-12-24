@@ -38,10 +38,9 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 		Tasks:           []TaskView{},
 	}
 	type waiting struct {
-		task  int
-		s     store.Subtask
-		stage model.Stage
-		runs  []string // tabs tq opened for the subtask: an agent in the task folder has no worktree
+		task int
+		s    store.Subtask
+		runs []string // tabs tq opened for the subtask: an agent in the task folder has no worktree
 	}
 	var idle, withAgents []waiting
 	var sessions []store.Task // board tasks in order, to look up open sessions
@@ -76,8 +75,8 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 				if len(v.Subtasks[i].Worktrees) > 0 || len(tabs) > 0 {
 					withAgents = append(withAgents, waiting{task: len(out.Tasks) - 1, s: s, runs: tabs})
 				}
-				if s.Status == model.SubActive && s.Phase == model.PhaseReady && st.Handler == model.HandlerAgent && (s.Worktree != "" || st.InTaskDir()) {
-					idle = append(idle, waiting{task: len(out.Tasks) - 1, s: s, stage: st})
+				if s.Phase == model.PhaseReady && st.Handler == model.HandlerAgent {
+					idle = append(idle, waiting{task: len(out.Tasks) - 1, s: s})
 				}
 			}
 		}
@@ -119,7 +118,7 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 		}
 	}
 	for _, w := range idle {
-		if prev, live := a.previousTab(ctx, w.s, w.stage, 0, w.s.Worktree); live {
+		if prev, ok := a.openSession(ctx, w.s); ok {
 			if sv := subView(&out.Tasks[w.task], w.s.Suffix); sv != nil {
 				sv.SessionTab = prev.Terminal
 			}

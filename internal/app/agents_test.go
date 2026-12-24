@@ -457,6 +457,24 @@ func TestWatcherPicksUpSessionAfterRoundLimit(t *testing.T) {
 	}
 }
 
+// The Dev agent already runs again (started by hand) when I answer the round request: the answer goes to it, no error.
+func TestRoundAnswerToRunningAgent(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.inDev("PROJ-22", SubSpec{Skip: []string{"Research"}})
+	dev := s.start()
+	for range 3 {
+		dev.report("success", "fixed")
+		dev.report("changes", "still wrong")
+	}
+	id := h.show("PROJ-22").Requests[0].ID
+	s.start()
+	must(h.a.Resolve(h.ctx, id, "fix only the race"))(t)
+	if msg := h.last(dev.Terminal); !strings.Contains(msg, "fix only the race") {
+		t.Fatalf("the running agent gets my decision: %q", msg)
+	}
+}
+
 // A round request from before tq returned the subtask to Dev has no run: answering it starts nothing, as the
 // subtask still sits at the reviewer's stage.
 func TestOldRoundRequestStartsNothing(t *testing.T) {

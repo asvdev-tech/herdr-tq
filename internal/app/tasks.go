@@ -265,7 +265,7 @@ func (a *App) CheckPromote(ctx context.Context, taskRef string, n int, suffix, r
 // Resolve closes an inbox request: either "handled" or an answer.
 func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, error) {
 	var out TaskView
-	deliverTo := ""
+	deliverTo, decision := "", false
 	var decided *moved
 	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		r, err := tx.RequestByID(id)
@@ -301,7 +301,14 @@ func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, e
 					return err
 				}
 				if st, _ := a.cfg.Routes[s.Route].Stage(s.Stage); s.Status == model.SubActive && st.Handler == model.HandlerAgent && s.Stage != run.Stage {
-					decided = &moved{t.Key(), s.Suffix, s.Stage}
+					switch active, err := tx.ActiveRun(s.ID); {
+					case err == nil: // I told the agent in its tab too and the watcher took the session: it gets the decision
+						deliverTo, decision = active.Terminal, true
+					case errors.Is(err, store.ErrNotFound):
+						decided = &moved{t.Key(), s.Suffix, s.Stage}
+					default:
+						return err
+					}
 				}
 			}
 			// "Check it yourself" and "look at the result": my answer is the acceptance, so the subtask moves on.
@@ -332,7 +339,12 @@ func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, e
 		if text == "" {
 			text = i18n.T("ok")
 		}
-		err = a.Runtime.Exec.Send(ctx, deliverTo, i18n.T("The human's answer to your question: %s", text))
+		if decision {
+			text = i18n.T("The human's decision: %s", text)
+		} else {
+			text = i18n.T("The human's answer to your question: %s", text)
+		}
+		err = a.Runtime.Exec.Send(ctx, deliverTo, text)
 	}
 	return out, err
 }
