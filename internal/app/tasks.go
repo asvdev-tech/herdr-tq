@@ -290,12 +290,17 @@ func (a *App) Resolve(ctx context.Context, id int64, answer string) (TaskView, e
 				}
 			}
 			// After the round limit my answer is what the agent does next: its stage starts with it.
-			if r.Kind == model.ReqRounds && r.SubID != nil && strings.TrimSpace(answer) != "" {
+			// A request from before tq returned the subtask to the fixing stage has no run: it starts nothing.
+			if r.Kind == model.ReqRounds && r.SubID != nil && r.RunID != nil && strings.TrimSpace(answer) != "" {
 				s, err := tx.SubByID(*r.SubID)
 				if err != nil {
 					return err
 				}
-				if st, _ := a.cfg.Routes[s.Route].Stage(s.Stage); s.Status == model.SubActive && st.Handler == model.HandlerAgent {
+				run, err := tx.RunByID(*r.RunID)
+				if err != nil {
+					return err
+				}
+				if st, _ := a.cfg.Routes[s.Route].Stage(s.Stage); s.Status == model.SubActive && st.Handler == model.HandlerAgent && s.Stage != run.Stage {
 					decided = &moved{t.Key(), s.Suffix, s.Stage}
 				}
 			}

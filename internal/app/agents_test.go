@@ -429,6 +429,54 @@ func TestReportFromOpenSessionWithoutRun(t *testing.T) {
 	}
 }
 
+// I answered the round limit in the agent's tab: once the agent works again after its last run, the watcher takes
+// the session as Dev's run, so the board shows it working and the round request closes. Work that began before
+// that run ended is the agent finishing its own report, not my task.
+func TestWatcherPicksUpSessionAfterRoundLimit(t *testing.T) {
+	t.Parallel()
+	fx := &stateExec{state: agents.State{Live: true, State: "working"}}
+	h := newHarness(t, fx)
+	s := h.inDev("PROJ-20", SubSpec{Skip: []string{"Research"}})
+	dev := s.start()
+	for range 3 {
+		dev.report("success", "fixed")
+		dev.report("changes", "still wrong")
+	}
+	fx.state = agents.State{Live: true, State: "working", Since: time.Now().Add(-time.Hour)}
+	h.watch()
+	if v := s.view(); v.Phase != "ready" || len(h.requests("PROJ-20")) != 1 {
+		t.Fatalf("working since before the last run ended is not my task: %s %v", v.Phase, h.requests("PROJ-20"))
+	}
+	fx.state = agents.State{Live: true, State: "working", Since: time.Now().Add(time.Hour)}
+	h.watch()
+	if v := s.view(); v.Phase != "running" || v.Run == nil || v.Run.Terminal != dev.Terminal || len(h.requests("PROJ-20")) != 0 {
+		t.Fatalf("the Dev session is taken as the stage's run: %s %+v %v", v.Phase, v.Run, h.requests("PROJ-20"))
+	}
+	if rep := dev.report("success", "fixed as told"); rep.To != "Self-review" {
+		t.Fatalf("its report moves the subtask on: %+v", rep)
+	}
+}
+
+// A round request from before tq returned the subtask to Dev has no run: answering it starts nothing, as the
+// subtask still sits at the reviewer's stage.
+func TestOldRoundRequestStartsNothing(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.inDev("PROJ-21", SubSpec{Skip: []string{"Research"}})
+	s.move("Self-review")
+	must0(h.a.store.Write(h.ctx, func(tx *store.Tx) error {
+		task := must(tx.TaskByRef("PROJ-21"))(t)
+		sub := must(tx.SubBySuffix(task.ID, "a"))(t)
+		_, err := tx.OpenRequestOnce(task.ID, &sub.ID, model.ReqRounds, "3 rounds", "run:1")
+		return err
+	}))(t)
+	before, _ := h.started()
+	must(h.a.Resolve(h.ctx, h.show("PROJ-21").Requests[0].ID, "fix the race"))(t)
+	if n, _ := h.started(); n != before {
+		t.Fatalf("an old request does not start the reviewer: %d→%d", before, n)
+	}
+}
+
 func TestMoveCancelsActiveRun(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

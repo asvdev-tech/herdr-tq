@@ -48,7 +48,7 @@ type Reported struct {
 // stage's success it also records the default-branch commit: commit, or the worktree HEAD when empty.
 func (a *App) Report(ctx context.Context, runID int64, cwd string, outcome model.Outcome, summary, commit string) (Reported, error) {
 	if runID == 0 {
-		runID = a.adopt(ctx, cwd)
+		runID = a.adoptAt(ctx, cwd)
 	}
 	pushed, err := a.pushedCommits(ctx, runID, cwd, outcome, commit)
 	if err != nil {

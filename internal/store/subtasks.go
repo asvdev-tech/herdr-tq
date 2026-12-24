@@ -231,19 +231,21 @@ type Run struct {
 	Outcome   model.Outcome
 	Summary   string
 	StartedAt time.Time
+	EndedAt   *time.Time
 	Session   string
 }
 
-const runCols = `id, sub_id, stage, mode, agent, terminal, status, outcome, summary, started_at, session`
+const runCols = `id, sub_id, stage, mode, agent, terminal, status, outcome, summary, started_at, session, ended_at`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var started string
-	err := row.Scan(&r.ID, &r.SubID, &r.Stage, &r.Mode, &r.Agent, &r.Terminal, &r.Status, &r.Outcome, &r.Summary, &started, &r.Session)
+	var ended sql.NullString
+	err := row.Scan(&r.ID, &r.SubID, &r.Stage, &r.Mode, &r.Agent, &r.Terminal, &r.Status, &r.Outcome, &r.Summary, &started, &r.Session, &ended)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
-	r.StartedAt = parseTime(started)
+	r.StartedAt, r.EndedAt = parseTime(started), scanNullTime(ended)
 	return r, err
 }
 

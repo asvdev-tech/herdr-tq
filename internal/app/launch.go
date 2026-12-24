@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"go.asvdev.tech/herdr-tq/internal/agents"
 	"go.asvdev.tech/herdr-tq/internal/config"
@@ -70,32 +69,23 @@ func (a *App) autostartAll(ctx context.Context, ms []moved) {
 	}
 }
 
-// adopt: the agent was told in its tab what to do while it had no run (after the round limit, a failure) and now
-// reports from its worktree; its open session of the current stage becomes the stage's run.
-func (a *App) adopt(ctx context.Context, cwd string) int64 {
-	if a.Runtime == nil || a.Runtime.Exec == nil || cwd == "" {
-		return 0
+// openSession is the live session of the subtask's current stage when tq does not drive it: the subtask waits
+// at a tab agent stage without a run.
+func (a *App) openSession(ctx context.Context, s store.Subtask) (store.Run, bool) {
+	st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
+	if a.Runtime == nil || a.Runtime.Exec == nil || s.Status != model.SubActive || st.Handler != model.HandlerAgent ||
+		st.Background || (s.Phase != model.PhaseReady && s.Phase != model.PhaseFailed) {
+		return store.Run{}, false
 	}
-	var s store.Subtask
-	var st model.Stage
-	if err := a.store.Read(ctx, func(tx *store.Tx) error {
-		var err error
-		if s, err = tx.SubByWorktree(cwd); err != nil {
-			return err
-		}
-		if _, err := tx.ActiveRun(s.ID); err == nil {
-			return errors.New("has a run")
-		}
-		st, _ = a.cfg.Routes[s.Route].Stage(s.Stage)
-		return nil
-	}); err != nil || s.Status != model.SubActive || st.Handler != model.HandlerAgent || !st.InWorktree() ||
-		(s.Phase != model.PhaseReady && s.Phase != model.PhaseFailed) {
-		return 0
+	if a.store.Read(ctx, func(tx *store.Tx) error { _, err := tx.ActiveRun(s.ID); return err }) == nil {
+		return store.Run{}, false
 	}
-	prev, live := a.previousTab(ctx, s, st, 0, s.Worktree)
-	if !live {
-		return 0
-	}
+	return a.previousTab(ctx, s, st, 0, s.Worktree)
+}
+
+// adopt makes the session the stage's run without a word to the agent: I gave it the task in its tab myself,
+// so my requests it answers close.
+func (a *App) adopt(ctx context.Context, s store.Subtask, prev store.Run, by string) (int64, error) {
 	var id int64
 	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		run, err := tx.InsertRun(store.Run{SubID: s.ID, Stage: s.Stage, Mode: model.RunTab, Agent: prev.Agent, Terminal: prev.Terminal, Session: prev.Session})
@@ -106,11 +96,27 @@ func (a *App) adopt(ctx context.Context, cwd string) int64 {
 		if err := tx.SetSubPhase(s.ID, model.PhaseRunning); err != nil {
 			return err
 		}
-		return tx.AddEvent(s.TaskID, &s.ID, a.Actor, "agent.attached", payload(map[string]any{"run": run.ID, "terminal": prev.Terminal, "stage": s.Stage, "by": "report"}))
+		for _, k := range []model.RequestKind{model.ReqRounds, model.ReqFailure} {
+			if _, err := tx.CloseRequests(s.TaskID, &s.ID, k); err != nil {
+				return err
+			}
+		}
+		return tx.AddEvent(s.TaskID, &s.ID, a.Actor, "agent.attached", payload(map[string]any{"run": run.ID, "terminal": prev.Terminal, "stage": s.Stage, "by": by}))
 	})
-	if err != nil {
+	return id, err
+}
+
+// adoptAt: an agent without a run reports from its worktree (told in its tab after the round limit or a failure).
+func (a *App) adoptAt(ctx context.Context, cwd string) int64 {
+	var s store.Subtask
+	if cwd == "" || a.store.Read(ctx, func(tx *store.Tx) error { var err error; s, err = tx.SubByWorktree(cwd); return err }) != nil {
 		return 0
 	}
+	prev, ok := a.openSession(ctx, s)
+	if !ok {
+		return 0
+	}
+	id, _ := a.adopt(ctx, s, prev, "report")
 	return id
 }
 

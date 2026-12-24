@@ -34,6 +34,7 @@ func (a *App) WatchAgents(ctx context.Context) []error {
 			errs = append(errs, i18n.Errorf("%s/%s: starting the agent: %w", p[0], p[1], err))
 		}
 	}
+	errs = append(errs, a.pickUpSessions(ctx)...)
 	now := a.store.Now()
 	for _, r := range runs {
 		var st agents.State
@@ -156,4 +157,46 @@ func (a *App) judgeRun(ctx context.Context, r store.Run, st agents.State, now ti
 func hasOpen(tx *store.Tx, taskID, subID int64, kind model.RequestKind) bool {
 	_, err := tx.OpenRequest(taskID, subID, kind)
 	return err == nil
+}
+
+// pickUpSessions: an open stage session tq does not drive started working, so I gave the agent a task in its tab;
+// the watcher takes it as the stage's run, and the board and the agent checks see it again.
+func (a *App) pickUpSessions(ctx context.Context) []error {
+	var waiting []store.Subtask
+	if err := a.store.Read(ctx, func(tx *store.Tx) error {
+		tasks, err := tx.Tasks(false)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			subs, err := tx.Subs(t.ID)
+			if err != nil {
+				return err
+			}
+			for _, s := range subs {
+				if s.Phase == model.PhaseReady || s.Phase == model.PhaseFailed {
+					waiting = append(waiting, s)
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return []error{err}
+	}
+	var errs []error
+	for _, s := range waiting {
+		prev, ok := a.openSession(ctx, s)
+		if !ok {
+			continue
+		}
+		// Working since before its last run ended is the agent finishing its own report, not my task.
+		st, err := a.Runtime.Exec.State(ctx, prev.Terminal)
+		if err != nil || st.State != agents.Working || prev.EndedAt == nil || !st.Since.After(*prev.EndedAt) {
+			continue
+		}
+		if _, err := a.adopt(ctx, s, prev, "watcher"); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }
