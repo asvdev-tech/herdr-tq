@@ -93,6 +93,9 @@ func TestApplyPRs(t *testing.T) {
 	if st := a.view().Stage; st != "Merged" {
 		t.Fatalf("after the merge a must wait for release: %s", st)
 	}
+	if n, _ := h.started(); n != 0 {
+		t.Fatalf("a merge into a watcher stage starts no agent: %d", n)
+	}
 
 	// b merged while a is not yet in observation: a dependency violation.
 	h.prs("PROJ-1", merged, PRFact{Sub: "b", Repo: "svc-b", Number: 17, State: "merged", Source: "branch"})

@@ -24,6 +24,7 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 		}
 	}
 	var wakes []wake
+	var moves []moved
 	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		t, err := tx.TaskByID(taskID)
 		if err != nil {
@@ -54,6 +55,7 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 				if _, err := a.moveTx(tx, t, s, next.Name, model.Waits[model.UntilSignal].MovedText(cmp.Or(f.Text, f.Name))); err != nil {
 					return err
 				}
+				moves = append(moves, moved{t.Key(), s.Suffix, next.Name})
 			}
 		}
 		return nil
@@ -61,6 +63,7 @@ func (a *App) ApplySignals(ctx context.Context, taskID int64, fs []SignalFact) e
 	if err != nil {
 		return err
 	}
+	a.autostartAll(ctx, moves)
 	return a.deliver(ctx, wakes)
 }
 

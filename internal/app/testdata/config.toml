@@ -143,6 +143,13 @@ approval = [
   {stage = "Approval", handler = "watch", until = "signal", signal = "legal_approved", wake = "Draft"},
   {stage = "Done",     handler = "terminal"},
 ]
+# An agent right after a watcher stage: it starts as soon as the event comes.
+brief = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Answer",  handler = "watch", until = "signal", signal = "answered"},
+  {stage = "Summary", handler = "agent", skill = "my/notes", workdir = "task"},
+  {stage = "Done",    handler = "terminal"},
+]
 research = [
   {stage = "Todo",     handler = "human"},
   {stage = "Research", handler = "agent", skill = "tq/research"},

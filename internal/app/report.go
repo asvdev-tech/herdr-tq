@@ -161,21 +161,8 @@ func (a *App) Report(ctx context.Context, runID int64, cwd string, outcome model
 	if out.To == "" {
 		return out, nil
 	}
-	// The next stage is an agent again: start it right away, the pipeline does not wait for me.
-	next, _ := a.cfg.Routes[out.Task.routeOf(out.Suffix)].Stage(out.To)
-	if next.Handler == model.HandlerAgent && next.StartAfter == "" {
-		started, err := a.as(reporter).StartAgent(ctx, out.Task.Key, out.Suffix) // started by the agent's report, not by me
-		if err != nil {
-			a.store.Write(ctx, func(tx *store.Tx) error {
-				t, s, e := a.taskSub(tx, out.Task.Key, out.Suffix)
-				if e != nil {
-					return e
-				}
-				_, e = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, i18n.T("Could not start the agent of stage %s: %v. To start it: tq run %s/%s", out.To, err, out.Task.Key, out.Suffix), "autostart:"+out.To)
-				return e
-			})
-			return out, nil
-		}
+	// Started by the agent's report, not by me.
+	if started, ok := a.as(reporter).autostart(ctx, moved{out.Task.Key, out.Suffix, out.To}); ok {
 		out.Task, out.Terminal = started.Task, started.Terminal
 	}
 	return out, nil

@@ -29,6 +29,46 @@ func (a *App) StartAgent(ctx context.Context, taskRef, suffix string) (RunStarte
 	return a.startAgent(ctx, taskRef, suffix, startContinue)
 }
 
+// moved is a subtask an agent's report or the watcher moved to stage, not me.
+type moved struct{ task, suffix, stage string }
+
+// autostart starts the agent of a stage the subtask was moved to by an agent or the watcher: the pipeline does not
+// wait for me. A stage with start_after waits for its own event; a failed start is a request to me.
+func (a *App) autostart(ctx context.Context, m moved) (RunStarted, bool) {
+	if a.Runtime == nil || a.Runtime.Exec == nil {
+		return RunStarted{}, false
+	}
+	var st model.Stage
+	if err := a.store.Read(ctx, func(tx *store.Tx) error {
+		_, s, err := a.taskSub(tx, m.task, m.suffix)
+		if err == nil {
+			st, _ = a.cfg.Routes[s.Route].Stage(m.stage)
+		}
+		return err
+	}); err != nil || st.Handler != model.HandlerAgent || st.StartAfter != "" {
+		return RunStarted{}, false
+	}
+	started, err := a.StartAgent(ctx, m.task, m.suffix)
+	if err != nil {
+		a.store.Write(ctx, func(tx *store.Tx) error {
+			t, s, e := a.taskSub(tx, m.task, m.suffix)
+			if e != nil {
+				return e
+			}
+			_, e = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, i18n.T("Could not start the agent of stage %s: %v. To start it: tq run %s/%s", m.stage, err, m.task, m.suffix), "autostart:"+m.stage)
+			return e
+		})
+		return RunStarted{}, false
+	}
+	return started, true
+}
+
+func (a *App) autostartAll(ctx context.Context, ms []moved) {
+	for _, m := range ms {
+		a.autostart(ctx, m)
+	}
+}
+
 // StartFresh opens a new session in a new tab even if the stage has a session to continue.
 func (a *App) StartFresh(ctx context.Context, taskRef, suffix string) (RunStarted, error) {
 	return a.startAgent(ctx, taskRef, suffix, startFresh)

@@ -39,7 +39,8 @@ Read the whole config first.
   - `until` for watch stages: `prs_merged`, `release_started`, `image_published`, `chart_updated`,
     `artifact_published` — needs an adapter that reports it; `until = "signal"` with `signal = "<name>"`
     waits for an event of any system (an approval, a signature): a `signals` adapter or `tq signal`
-    reports it, and the stage needs no repository;
+    reports it, and the stage needs no repository. An agent stage right after a watch stage starts by itself
+    once the watcher moves the subtask, as after another agent's report; a move by the person starts nothing;
   - `push = true` on an agent stage — the agent merges into the default branch itself, no PR; tq
     records the pushed commit for release lookup (`references/push.md`). For people who work without PRs;
   - `workdir = "task"` on an agent stage — the agent works in the task folder, without a repository: for

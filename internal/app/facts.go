@@ -89,6 +89,7 @@ func (a *App) WatchTargets(ctx context.Context) ([]WatchTarget, error) {
 // dependencies. All in one transaction and under the same rules as manual actions.
 func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error {
 	var wakes []wake
+	var moves []moved
 	live, err := a.liveAuthors(ctx, taskID)
 	if err != nil {
 		return err
@@ -180,8 +181,12 @@ func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error 
 			if !merging {
 				continue
 			}
-			if err := a.advanceOnMerge(tx, t, s, mine); err != nil {
+			to, err := a.advanceOnMerge(tx, t, s, mine)
+			if err != nil {
 				return err
+			}
+			if to != "" {
+				moves = append(moves, moved{t.Key(), s.Suffix, to})
 			}
 		}
 		return nil
@@ -189,6 +194,7 @@ func (a *App) ApplyPRs(ctx context.Context, taskID int64, facts []PRFact) error 
 	if err != nil {
 		return err
 	}
+	a.autostartAll(ctx, moves)
 	return a.deliver(ctx, wakes)
 }
 
@@ -425,6 +431,7 @@ func (a *App) author(tx *store.Tx, s store.Subtask) (store.Run, error) {
 // starts the post-release check (an agent, or a request to me if I check myself).
 func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) error {
 	var woken wake
+	var move *moved
 	var live map[string]bool
 	if f.Failed { // only a failure wakes anyone; checking tabs on every pass would be wasted hc calls
 		var err error
@@ -476,6 +483,7 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 			if _, err := a.moveTx(tx, t, s, next.Name, wait.MovedText(f.Version)); err != nil {
 				return err
 			}
+			move = &moved{t.Key(), s.Suffix, next.Name}
 			if s, err = tx.SubByID(s.ID); err != nil {
 				return err
 			}
@@ -502,8 +510,14 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 		}
 		return nil
 	})
-	if err != nil || woken.empty() {
+	if err != nil {
 		return err
+	}
+	if move != nil {
+		a.autostart(ctx, *move)
+	}
+	if woken.empty() {
+		return nil
 	}
 	return a.deliver(ctx, []wake{woken})
 }
@@ -544,21 +558,21 @@ func (a *App) ciFailure(tx *store.Tx, t store.Task, s store.Subtask, prs []store
 
 // advanceOnMerge: all subtask PRs are closed and at least one is merged, so the subtask leaves the merge
 // stage, even if it was moved by hand and sits earlier (facts win).
-func (a *App) advanceOnMerge(tx *store.Tx, t store.Task, s store.Subtask, prs []store.PR) error {
+func (a *App) advanceOnMerge(tx *store.Tx, t store.Task, s store.Subtask, prs []store.PR) (string, error) {
 	if len(prs) == 0 {
-		return nil
+		return "", nil
 	}
 	merged := false
 	for _, p := range prs {
 		switch p.State {
 		case "open":
-			return nil
+			return "", nil
 		case "merged":
 			merged = true
 		}
 	}
 	if !merged {
-		return nil
+		return "", nil
 	}
 	route := a.cfg.Routes[s.Route]
 	at := -1
@@ -569,18 +583,18 @@ func (a *App) advanceOnMerge(tx *store.Tx, t store.Task, s store.Subtask, prs []
 		}
 	}
 	if at < 0 || route.Index(s.Stage) > at {
-		return nil
+		return "", nil
 	}
 	next, ok := route.Next(route[at].Name, s.Skipped)
 	if !ok {
-		return nil
+		return "", nil
 	}
 	// The merge already happened off the board: a rule violation is recorded as the reason, not refused.
 	// The move closes the subtask's requests, so the dependency request comes after it.
 	if _, err := a.moveTx(tx, t, s, next.Name, i18n.T("PR merged")); err != nil {
-		return err
+		return "", err
 	}
-	return a.depViolation(tx, t, s)
+	return next.Name, a.depViolation(tx, t, s)
 }
 
 func (a *App) depViolation(tx *store.Tx, t store.Task, s store.Subtask) error {
@@ -663,7 +677,8 @@ func (a *App) ApplyNotices(ctx context.Context, taskID int64, notices []NoticeFa
 
 // ApplyImages: once all subtask images are published it moves on; if the PRs have no images, I am called.
 func (a *App) ApplyImages(ctx context.Context, taskID int64, facts []ImageFact) error {
-	return a.store.Write(ctx, func(tx *store.Tx) error {
+	var moves []moved
+	err := a.store.Write(ctx, func(tx *store.Tx) error {
 		t, err := tx.TaskByID(taskID)
 		if err != nil {
 			return err
@@ -696,7 +711,12 @@ func (a *App) ApplyImages(ctx context.Context, taskID int64, facts []ImageFact) 
 			if _, err := a.moveTx(tx, t, s, next.Name, model.Waits[st.Until].MovedText(strings.Join(f.Images, ", "))); err != nil {
 				return err
 			}
+			moves = append(moves, moved{t.Key(), s.Suffix, next.Name})
 		}
 		return nil
 	})
+	if err == nil {
+		a.autostartAll(ctx, moves)
+	}
+	return err
 }

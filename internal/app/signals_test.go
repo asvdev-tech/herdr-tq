@@ -78,3 +78,30 @@ func TestSignalCommand(t *testing.T) {
 		t.Fatal("tq signal moves the subtask on")
 	}
 }
+
+// The watcher moved the subtask to an agent stage: the agent starts like after a report. My own move does
+// not start it, and a failed start is a request to me.
+func TestWatcherMoveStartsAgent(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.sub("PROJ-94", SubSpec{Route: "brief"})
+	s.move("Answer")
+	h.signals("PROJ-94", SignalFact{Sub: "a", Name: "answered", Done: true})
+	if n, spec := h.started(); n != 1 || s.view().Stage != "Summary" || s.view().Phase != "running" {
+		t.Fatalf("the Summary agent starts on the event: %d starts %+v, %s %s", n, spec, s.view().Stage, s.view().Phase)
+	}
+
+	m := h.sub("PROJ-95", SubSpec{Route: "brief"})
+	m.move("Summary")
+	if n, _ := h.started(); n != 1 || m.view().Phase != "ready" {
+		t.Fatalf("my move leaves the start to me: %d starts, %s", n, m.view().Phase)
+	}
+
+	f := h.sub("PROJ-96", SubSpec{Route: "brief"})
+	f.move("Answer")
+	h.fx.startErr = errors.New("herdr is not running")
+	h.signals("PROJ-96", SignalFact{Sub: "a", Name: "answered", Done: true})
+	if reqs := h.show("PROJ-96").Requests; len(reqs) != 1 || !strings.Contains(reqs[0].Text, "tq run PROJ-96/a") {
+		t.Fatalf("a failed start is a request with the command: %+v", reqs)
+	}
+}
