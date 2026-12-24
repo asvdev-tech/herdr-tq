@@ -293,6 +293,7 @@ export default class Board extends View {
       { keystroke: "cmd-1", action: "tq_board::show_tasks", context: "TqBoard" },
       { keystroke: "cmd-2", action: "tq_board::show_subtasks", context: "TqBoard" },
       { keystroke: "cmd-f", action: "tq_board::search", context: "TqBoard" },
+      { keystroke: "escape", action: "tq_board::escape", context: "TqBoard" },
     ]);
     const p = props() ?? {};
     this.demo = p.demo === true;
@@ -487,9 +488,8 @@ export default class Board extends View {
   }
 
   // Esc closes in order: warning dialog, move confirmation, search being typed, panel, the search, then the board.
-  // The overlay is a window, not a dialog, so that Herdr app passes Esc here instead of closing the board.
-  onKey(e, cx) {
-    if (e.key !== "escape") return;
+  // Bound in the board's key context, like ⌘1, so that it wins over the overlay dialog closing on Esc.
+  escape(cx) {
     if (this.startAsk) this.startAsk = null;
     else if (this.modal) this.closeModal();
     else if (this.searching) this.clearSearch();
@@ -726,8 +726,9 @@ export default class Board extends View {
       .on_action("tq_board::show_tasks", (_e, cx) => this.showView(cx, "tasks"))
       .on_action("tq_board::show_subtasks", (_e, cx) => this.showView(cx, "lanes"))
       .on_action("tq_board::search", () => { if (!this.modal) this.search.focus(); })
-      .on_key_down((e, cx) => this.onKey(e, cx))
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (!this.modal) this.handle.focus(); }) // a window overlay is dragged by any press not stopped
+      .on_action("tq_board::escape", (_e, cx) => this.escape(cx))
+      .on_key_down((e, cx) => { if (e.key === "escape") this.escape(cx); })
+      .on_mouse_down("left", () => { if (!this.modal) this.handle.focus(); })
       .on_size_change((size, cx) => { this.size = { width: size.width / this.zoom(), height: size.height / this.zoom() }; cx.notify(); })
       .on_window_mouse_move((e, cx) => this.onMove(e, cx))
       .on_window_mouse_up("left", (_e, cx) => this.onRelease(cx));
