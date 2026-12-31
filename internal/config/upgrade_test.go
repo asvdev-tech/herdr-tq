@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUpgradeSkipsDanglingRefs(t *testing.T) {
@@ -148,5 +149,48 @@ func TestUpgradeFromOwnExample(t *testing.T) {
 	added, _, err := Upgrade(path)
 	if err != nil || !strings.Contains(strings.Join(added, " "), "routes.company") {
 		t.Fatalf("the route from my own example was not added: %v %v", added, err)
+	}
+}
+
+// A package example of an older tq lacks a new shared setting: it comes from the builtin example, while what
+// the package leaves out on purpose (its own sections, keys it mentions) stays as the package has it.
+func TestUpgradeFromOlderPackageExample(t *testing.T) {
+	dir := t.TempDir()
+	from := filepath.Join(dir, "company.toml")
+	pkg := strings.Replace(string(Example()), "[pipeline]\nmax_agents = 3\n", "", 1)
+	pkg = strings.Replace(pkg, "stale_after = \"5d\"", "stale_after = \"9d\"", 1)
+	quick := pkg[strings.Index(pkg, "quick = ["):]
+	pkg = strings.Replace(pkg, quick[:strings.Index(quick, "]\n")+2], "", 1)
+	if pkg == string(Example()) {
+		t.Fatal("the builtin example changed: update the test")
+	}
+	if err := os.WriteFile(from, []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	if created, err := Init(path, false, from); err != nil || !created {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	mine := strings.Replace(string(raw), "stale_after = \"9d\"\n", "", 1)
+	mine = strings.Replace(mine, "research = [", "researchx = [", 1)
+	os.WriteFile(path, []byte(mine), 0o644)
+	added, _, err := Upgrade(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(added, " ")
+	if !strings.Contains(got, "[pipeline]") || !strings.Contains(got, "stale_after") || !strings.Contains(got, "routes.research") || strings.Contains(got, "routes.quick") {
+		t.Fatalf("added %v", added)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StaleAfter.Duration != 9*24*time.Hour {
+		t.Errorf("stale_after %v: the package's value must win", cfg.StaleAfter)
+	}
+	if again, _, _ := Upgrade(path); len(again) != 0 {
+		t.Errorf("a second upgrade added %v", again)
 	}
 }

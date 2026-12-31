@@ -91,6 +91,7 @@ config). After "ok":
 
 1. Put `example = "<path to the example>"` at the top of the config and run `tq setup`: it adds what the
    config lacks — shared settings, routes and checks under new names, skill addons — and prints hints.
+   Shared settings of a newer tq that the package's example does not mention come from tq's own example.
 2. `[adapters]` and profile settings (ticket transitions and the like) are the person's own: `tq setup`
    never adds them. Propose them from the example as one diff; where the person already has a key, ask.
 

@@ -24,9 +24,8 @@ func Upgrade(path string) (added, hints []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var mine, ex map[string]any
-	mineMeta, err := toml.Decode(string(raw), &mine)
-	if err != nil {
+	var mine map[string]any
+	if _, err := toml.Decode(string(raw), &mine); err != nil {
 		return nil, nil, i18n.Errorf("config %s: %w", path, err)
 	}
 	from, _ := mine["example"].(string)
@@ -34,20 +33,56 @@ func Upgrade(path string) (added, hints []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	example := string(exampleBody)
-	exMeta, err := toml.Decode(example, &ex)
+	text, added, hints, err := upgradeFrom(string(raw), string(exampleBody), nil)
 	if err != nil {
 		return nil, nil, err
+	}
+	if from != "" {
+		// A package example of an older tq lacks its new settings: those come from the builtin one, but only
+		// what the package does not mention at all, as it may leave a setting out on purpose.
+		var pkg map[string]any
+		if _, err := toml.Decode(string(exampleBody), &pkg); err != nil {
+			return nil, nil, err
+		}
+		var more, moreHints []string
+		text, more, moreHints, err = upgradeFrom(text, string(example), func(k toml.Key) bool {
+			_, mentioned := pkg[k[0]]
+			return !mentioned && !ownSections[k[0]]
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		added, hints = append(added, more...), append(hints, moreHints...)
+	}
+	if len(added) == 0 {
+		return nil, hints, nil
+	}
+	if _, err := toml.Decode(text, &map[string]any{}); err != nil {
+		return nil, hints, i18n.Errorf("the config does not parse after the additions — left it as it was: %w", err)
+	}
+	return added, hints, os.WriteFile(path, []byte(text), 0o644)
+}
+
+// upgradeFrom adds to text what example has and text lacks; only, if set, picks the keys to consider.
+func upgradeFrom(text, example string, only func(toml.Key) bool) (string, []string, []string, error) {
+	var added, hints []string
+	var mine, ex map[string]any
+	mineMeta, err := toml.Decode(text, &mine)
+	if err != nil {
+		return text, nil, nil, err
+	}
+	exMeta, err := toml.Decode(example, &ex)
+	if err != nil {
+		return text, nil, nil, err
 	}
 	have := map[string]bool{}
 	for _, k := range mineMeta.Keys() {
 		have[k.String()] = true
 	}
-	text := string(raw)
 	var tables []string
 	for _, k := range exMeta.Keys() {
 		key := k.String()
-		if have[key] {
+		if have[key] || only != nil && !only(k) {
 			continue
 		}
 		switch {
@@ -79,18 +114,14 @@ func Upgrade(path string) (added, hints []string, err error) {
 			added = append(added, key)
 		}
 	}
-	hints = append(hints, changedRoutes(mine, ex)...)
+	if only == nil {
+		hints = append(hints, changedRoutes(mine, ex)...)
+	}
 	for _, t := range tables {
 		text = strings.TrimRight(text, "\n") + "\n\n" + exampleTable(example, t) + "\n"
 		added = append(added, "["+t+"]")
 	}
-	if len(added) == 0 {
-		return nil, hints, nil
-	}
-	if _, err := toml.Decode(text, &map[string]any{}); err != nil {
-		return nil, hints, i18n.Errorf("the config does not parse after the additions — left it as it was: %w", err)
-	}
-	return added, hints, os.WriteFile(path, []byte(text), 0o644)
+	return text, added, hints, nil
 }
 
 var headerRe = regexp.MustCompile(`(?m)^\[`)
