@@ -619,7 +619,7 @@ func (a *App) openTab(ctx context.Context, t store.Task, s store.Subtask, st mod
 	argv, session := a.launchArgv(agent, t, rc, resume, st.Background, dirs...)
 	h, err := a.Runtime.Exec.Start(ctx, agents.Spec{
 		Name: spaceName(t, s), Space: s.Space, Tab: stageTitle(st), Folder: folder,
-		Argv: argv, Task: task, Background: st.Background,
+		Argv: argv, Task: task, Background: st.Background, Session: session,
 	})
 	return h, session, err
 }

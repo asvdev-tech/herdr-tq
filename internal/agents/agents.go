@@ -20,6 +20,7 @@ type Spec struct {
 	Argv       []string
 	Task       string // the first message to the agent
 	Background bool   // no tab: post-release checks
+	Session    string // the Claude session in Argv: a failed step may still have started it
 }
 
 type Handle struct {
@@ -53,13 +54,17 @@ type Executor interface {
 	CloseSpace(ctx context.Context, terminal string) error
 	// Agents: live agent terminals by working dir, including ones not opened by tq.
 	Agents(ctx context.Context) (map[string][]string, error)
+	// FindSession: the live terminal running the Claude session, if any.
+	FindSession(ctx context.Context, session string) (Handle, bool)
 }
 
 // Herdr starts agents in Herdr app tabs with the task as the first message. With the app window closed
 // the agent starts in herdr-core and shows up in the app later.
 type Herdr struct{}
 
-func (Herdr) Start(ctx context.Context, s Spec) (Handle, error) {
+// A step that did not answer may still have opened its tab: a slow Herdr app answers late or times out. The
+// next step would start the same session again, and Claude refuses a session id already in use.
+func (hd Herdr) Start(ctx context.Context, s Spec) (Handle, error) {
 	if !s.Background {
 		argv, _ := json.Marshal(s.Argv)
 		if s.Space != "" {
@@ -69,10 +74,16 @@ func (Herdr) Start(ctx context.Context, s Spec) (Handle, error) {
 				h.Space = s.Space
 				return h, nil
 			}
+			if h, ok := hd.awaitSession(ctx, s.Session); ok {
+				return h, nil
+			}
 		}
 		out, err := run(ctx, "herdr-app", "do", "space.new", "--name", s.Name, "--tab", s.Tab, "--folder", s.Folder,
 			"--argv", string(argv), "--task", s.Task, "--focus", "false")
 		if h, ok := parseHandle(out, err); ok {
+			return h, nil
+		}
+		if h, ok := hd.awaitSession(ctx, s.Session); ok {
 			return h, nil
 		}
 	}
@@ -92,21 +103,94 @@ func (Herdr) Start(ctx context.Context, s Spec) (Handle, error) {
 	return Handle{Terminal: h.Address}, nil
 }
 
-func (Herdr) Agents(ctx context.Context) (map[string][]string, error) {
+// awaitSession gives a tab that opened without an answer a few seconds to show up in hc.
+func (hd Herdr) awaitSession(ctx context.Context, session string) (Handle, bool) {
+	if session == "" {
+		return Handle{}, false
+	}
+	for i := range sessionTries {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return Handle{}, false
+			case <-time.After(time.Second):
+			}
+		}
+		if found, ok := hd.FindSession(ctx, session); ok {
+			return found, true
+		}
+	}
+	return Handle{}, false
+}
+
+const sessionTries = 5
+
+func (Herdr) FindSession(ctx context.Context, session string) (Handle, bool) {
+	if session == "" {
+		return Handle{}, false
+	}
+	terms, err := terminals(ctx)
+	if err != nil {
+		return Handle{}, false
+	}
+	// Not by agent: a tab that has just opened may not have it detected yet.
+	for _, t := range terms {
+		if t.State != "live" {
+			continue
+		}
+		out, err := run(ctx, "hc", "get", t.Address, "--json")
+		if err != nil {
+			continue
+		}
+		if space, ok := runsSession(out, session); ok {
+			return Handle{Terminal: t.Address, Space: space}, true
+		}
+	}
+	return Handle{}, false
+}
+
+// runsSession: the foreground process runs the session (--session-id or --resume); its space. Not the
+// terminal's argv: a tab wraps the agent in a shell that keeps those arguments after the agent exits.
+func runsSession(get []byte, session string) (string, bool) {
+	var g struct {
+		Foreground struct{ Argv []string } `json:"foreground"`
+		Labels     map[string]string       `json:"labels"`
+	}
+	if json.Unmarshal(get, &g) != nil {
+		return "", false
+	}
+	argv := g.Foreground.Argv
+	for i, a := range argv {
+		if i > 0 && a == session && (argv[i-1] == "--session-id" || argv[i-1] == "--resume") {
+			return g.Labels["herdr.space"], true
+		}
+	}
+	return "", false
+}
+
+type lsTerminal struct{ Address, Agent, Cwd, State string }
+
+func terminals(ctx context.Context) ([]lsTerminal, error) {
 	out, err := run(ctx, "hc", "ls", "--json")
 	if err != nil {
 		return nil, err
 	}
 	var v struct {
-		Terminals []struct {
-			Address, Agent, Cwd, State string
-		} `json:"terminals"`
+		Terminals []lsTerminal `json:"terminals"`
 	}
 	if err := json.Unmarshal(out, &v); err != nil {
 		return nil, fmt.Errorf("hc ls: %w", err)
 	}
+	return v.Terminals, nil
+}
+
+func (Herdr) Agents(ctx context.Context) (map[string][]string, error) {
+	terms, err := terminals(ctx)
+	if err != nil {
+		return nil, err
+	}
 	found := map[string][]string{}
-	for _, t := range v.Terminals {
+	for _, t := range terms {
 		if t.State != "live" || t.Agent == "" || shells[t.Agent] {
 			continue
 		}

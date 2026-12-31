@@ -1187,3 +1187,30 @@ func TestRemindRepo(t *testing.T) {
 		t.Fatalf("the repository is set, the request is closed: %+v", reqs)
 	}
 }
+
+// A slow Herdr app: the run was bound to a terminal that failed, while its session works in another tab.
+// The watcher moves the run to that tab, so the agent's report counts and its one-off tab closes after it.
+func TestWatcherRebindsRunToItsSession(t *testing.T) {
+	h := newHarness(t)
+	h.fx.dead = map[string]bool{}
+	s := h.inDev("PROJ-1", SubSpec{Route: "image"})
+	s.start().report(model.Success, "code ready")
+	n, review := h.started()
+	if s.view().Stage != "Self-review" || review.Session == "" {
+		t.Fatalf("stage %s, session %q", s.view().Stage, review.Session)
+	}
+	lost := "t" + strconv.Itoa(n)
+	h.fx.started = append(h.fx.started, review)
+	live := "t" + strconv.Itoa(n+1)
+	h.fx.spaceOf[live] = h.fx.spaceOf[lost]
+	h.fx.dead[lost] = true
+
+	h.watch()
+	if v := s.view(); v.Run == nil || v.Run.Terminal != live || v.Run.Status != model.RunRunning {
+		t.Fatalf("run %+v, want it on %s", v.Run, live)
+	}
+	(&agentH{h, RunStarted{Worktree: s.view().Worktrees[0]}}).report(model.Pass, "clean")
+	if !slices.Contains(h.fx.closed, live) {
+		t.Fatalf("closed %v, want the live tab %s", h.fx.closed, live)
+	}
+}

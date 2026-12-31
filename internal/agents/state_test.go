@@ -16,3 +16,25 @@ func TestParseState(t *testing.T) {
 		}
 	}
 }
+
+func TestRunsSession(t *testing.T) {
+	get := func(argv string) []byte {
+		return []byte(`{"argv":["zsh","-lic","claude","--session-id","abc"],"foreground":{"argv":` + argv + `},"labels":{"herdr.space":"sp1"}}`)
+	}
+	cases := []struct {
+		argv string
+		ok   bool
+	}{
+		{`["claude","--session-id","abc","brief"]`, true},
+		{`["wrapper","claude","--","--resume","abc"]`, true},
+		{`["claude","--session-id","other"]`, false},
+		{`["claude","--session-id","other","abc"]`, false}, // the id in the brief text is not the session
+		{`["zsh"]`, false}, // the agent exited: only the wrapping shell has the id
+	}
+	for _, c := range cases {
+		space, ok := runsSession(get(c.argv), "abc")
+		if ok != c.ok || ok && space != "sp1" {
+			t.Errorf("%s: %q %v", c.argv, space, ok)
+		}
+	}
+}

@@ -43,11 +43,33 @@ func (a *App) WatchAgents(ctx context.Context) []error {
 				st = agents.State{} // the terminal is gone, same as an exited agent
 			}
 		}
+		// A slow start may have bound the run to a terminal that failed while its session lives in another.
+		if !st.Live && r.Session != "" {
+			if h, ok := a.Runtime.Exec.FindSession(ctx, r.Session); ok && h.Terminal != r.Terminal {
+				if err := a.rebind(ctx, r, h); err != nil {
+					errs = append(errs, err)
+				}
+				continue
+			}
+		}
 		if err := a.judgeRun(ctx, r, st, now); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errs
+}
+
+func (a *App) rebind(ctx context.Context, r store.Run, h agents.Handle) error {
+	return a.store.Write(ctx, func(tx *store.Tx) error {
+		s, err := tx.SubByID(r.SubID)
+		if err != nil {
+			return err
+		}
+		if err := bindRun(tx, s, r.ID, h, r.Session); err != nil {
+			return err
+		}
+		return tx.AddEvent(s.TaskID, &s.ID, a.Actor, "agent.rebound", payload(map[string]any{"run": r.ID, "from": r.Terminal, "to": h.Terminal}))
+	})
 }
 
 // agentWork: which observers wait to start and which runs are going now.

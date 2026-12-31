@@ -69,3 +69,6 @@ func (offlineExec) CloseSpace(context.Context, string) error { return errOffline
 func (offlineExec) Agents(context.Context) (map[string][]string, error) {
 	return nil, errOffline
 }
+func (offlineExec) FindSession(context.Context, string) (agents.Handle, bool) {
+	return agents.Handle{}, false
+}

@@ -31,6 +31,16 @@ type fakeExec struct {
 
 func (f *fakeExec) Agents(context.Context) (map[string][]string, error) { return f.manual, nil }
 
+func (f *fakeExec) FindSession(_ context.Context, session string) (agents.Handle, bool) {
+	for i, s := range f.started {
+		term := "t" + strconv.Itoa(i+1)
+		if session != "" && s.Session == session && f.known(term) == nil && !f.dead[term] {
+			return agents.Handle{Terminal: term, Space: f.spaceOf[term]}, true
+		}
+	}
+	return agents.Handle{}, false
+}
+
 func (f *fakeExec) kill(term string) {
 	if f.gone == nil {
 		f.gone = map[string]bool{}
