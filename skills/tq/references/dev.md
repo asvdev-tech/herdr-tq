@@ -1,7 +1,8 @@
 # Dev
 
 1. Gather context and describe the plan to me in plain words: what we change, how we will verify it (locally, on
-   a test environment, by hand, not needed). Wait for "ok".
+   a test environment, by hand, not needed). Wait for "ok" — unless the brief says the task runs in a pipeline:
+   then go on, and ask only about what is disputable.
 
    Existing code is not a given: it has bugs, poor algorithms and poor architecture. If the task is better
    solved by reworking what exists (up to the architecture), propose exactly that instead of working around

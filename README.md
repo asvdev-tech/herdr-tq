@@ -14,6 +14,8 @@ board says *needs me*.
 
 - **Agents in parallel, without losing track.** Every subtask has its own worktree, tab and brief. The
   board shows which agent works, which waits for you, which is done.
+- **A whole task on its own.** A pipeline starts subtasks as their dependencies allow, keeps the number of
+  running agents within your limit, and asks the task agent to sum up at the end.
 - **Stages are config, not code.** Routes are lists of stages in TOML: who handles each one (you, an agent
   with a skill, the watcher) and what it waits for.
 - **The boring part is automatic.** The watcher sees merged PRs, failed CI and releases, review comments and
@@ -81,15 +83,26 @@ flowchart LR
   or any event of your own (`until = "signal"`: an approval, a signature) from an adapter or `tq signal`.
 - Everything you have to do shows up as **needs me**: a question from an agent, a result to accept, a
   failed check.
-- A **pipeline** runs the whole task: `tq pipeline PROJ-1` starts the subtasks whose dependencies
-  (`--after`) are done, each next one as soon as it may, with at most `[pipeline] max_agents` agents on the
-  board (`--max` sets the task's own limit). When every subtask got to `--until` (by default the end of its
-  route), the task session is told to sum up, or you are. A subtask added with `--final` (route `summary`)
-  does the summing up instead: it waits for all the others and gets their results. With `--close` a subtask that is Done gets its
-  tabs closed and worktrees removed, unless something is unsaved there. `--check` shows first what would
-  stop it.
-
 ![A subtask](docs/images/card.png)
+
+## Pipeline
+
+A pipeline runs a whole task by itself: subtasks start as their dependencies (`--after`) allow, and you
+step in only where the board says *needs me*.
+
+- **Prepare.** *Prepare pipeline* on the task's panel (or `tq session PROJ-1 --pipeline`) asks the task
+  agent to find what would stop the subtask agents — undecided forks, a missing repository, a repository
+  Claude does not trust yet — and to bring it to you. After your "ok" it starts the run.
+- **Start.** `tq pipeline PROJ-1` starts the subtasks that may go now and each next one once its
+  dependencies are done; its agents do not wait for your "ok" on their plan unless something is disputable.
+  `--check` only shows what would stop it.
+- **Limits.** At most `[pipeline] max_agents` agents run on the whole board (3 by default), and `--max N`
+  for the task. A subtask already on its way goes before a new one.
+- **Finish.** When every subtask got to `--until` (by default the end of its route), the task session is
+  told to sum up, or you are. A subtask added with `--final` (route `summary`) does it instead: it waits
+  for all the others and gets their results.
+- **Tidy up and stop.** With `--close` a Done subtask gets its tabs closed and worktrees removed, unless
+  something is unsaved there. `tq pipeline PROJ-1 --stop` starts no more agents; the running ones finish.
 
 ## Adapters
 

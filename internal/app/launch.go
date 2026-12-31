@@ -412,6 +412,9 @@ func (a *App) brief(ctx context.Context, t store.Task, s store.Subtask, st model
 		b.WriteString(i18n.T("; ticket %s if context is missing", t.Ticket))
 	}
 	b.WriteString(i18n.T(". Do not do other subtasks.") + "\n")
+	if v.Pipeline != nil {
+		b.WriteString("\n" + pipelineNote() + "\n")
+	}
 
 	head := false
 	for _, r := range runs {
@@ -667,7 +670,10 @@ func (a *App) continueText(ctx context.Context, t store.Task, s store.Subtask, s
 	var b strings.Builder
 	b.WriteString(i18n.T("New stage of subtask %s/%s: %s.", t.Key(), s.Suffix, stageTitle(st)))
 	var last store.Run
+	piped := false
 	a.store.Read(ctx, func(tx *store.Tx) error {
+		pl, err := tx.PipelineOf(t.ID)
+		piped = err == nil && pl.On()
 		runs, err := tx.SubRuns(s.ID)
 		for _, r := range runs {
 			if r.Summary != "" && r.Outcome != model.OutcomeStartFailed {
@@ -682,8 +688,16 @@ func (a *App) continueText(ctx context.Context, t store.Task, s store.Subtask, s
 	if skill := a.cfg.SkillFor(t.Profile, st); skill != "" {
 		b.WriteString("\n" + i18n.T("Work by the skill %s.", a.skillRef(t.Profile, skill)))
 	}
+	if piped {
+		b.WriteString("\n" + pipelineNote())
+	}
 	b.WriteString(" " + i18n.T("When you finish, run tq report. The full stage brief: %s", briefPath))
 	return b.String()
+}
+
+// pipelineNote: in a pipeline run nobody waits at the tab to say "ok", so the agent stops only where it must.
+func pipelineNote() string {
+	return i18n.T("The task runs in a pipeline: do not wait for my \"ok\" on the plan — go on by yourself. Ask and wait only if something is disputable: a fork the note and the ticket do not decide, a risky or irreversible step, a change beyond the task.")
 }
 
 // skillRef names the skill for an agent message together with its addons from the config.

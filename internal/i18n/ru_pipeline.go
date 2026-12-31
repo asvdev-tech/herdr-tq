@@ -45,7 +45,8 @@ func init() {
 		"The other subtasks": "Остальные подзадачи",
 		"This is the final subtask: it starts once the others are done. Check that together they do what the task asked, sum up the results and say what is left.": "Это итоговая подзадача: она стартует, когда остальные готовы. Проверь, что вместе они делают то, что требовала задача, подведи итоги и скажи, что осталось.",
 		"final": "итоговая",
-		"Check task %s before a pipeline run by the skill %s: what would stop its agents, ask me about it, and start the pipeline after my \"ok\".": "Проверь задачу %s перед запуском пайплайна по скиллу %s: что остановит её агентов, спроси меня об этом и запусти пайплайн после моего «ок».",
-		"--pipeline — the session checks the task before a pipeline run, asks me and starts it after my ok":                                         "--pipeline — сессия проверяет задачу перед запуском пайплайна, спрашивает меня и запускает его после моего «ок»",
+		"The task runs in a pipeline: do not wait for my \"ok\" on the plan — go on by yourself. Ask and wait only if something is disputable: a fork the note and the ticket do not decide, a risky or irreversible step, a change beyond the task.": "Задача идёт в пайплайне: не жди моего «ок» на план — продолжай сам. Спрашивай и жди, только если есть спорное: развилка, которую не решают заметка и тикет, рискованный или необратимый шаг, изменение за рамками задачи.",
+		"Check task %s before a pipeline run by the skill %s: what would stop its agents, ask me about it, and start the pipeline after my \"ok\".":                                                                                                   "Проверь задачу %s перед запуском пайплайна по скиллу %s: что остановит её агентов, спроси меня об этом и запусти пайплайн после моего «ок».",
+		"--pipeline — the session checks the task before a pipeline run, asks me and starts it after my ok":                                                                                                                                           "--pipeline — сессия проверяет задачу перед запуском пайплайна, спрашивает меня и запускает его после моего «ок»",
 	})
 }

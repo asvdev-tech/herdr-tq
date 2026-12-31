@@ -372,3 +372,24 @@ func TestTaskSessionForPipeline(t *testing.T) {
 		t.Fatalf("the open session was not asked: %v", h.sent(first.Terminal))
 	}
 }
+
+// Nobody sits at a pipeline agent's tab to approve its plan: the brief and the next stage's message say so.
+func TestPipelineAgentsDoNotWaitForPlanOK(t *testing.T) {
+	h := pipelineHarness(t, 3)
+	a := h.trustedSub("PROJ-1", SubSpec{Suffix: "a", Route: "quick"})
+	b := h.trustedSub("PROJ-2", SubSpec{Suffix: "b", Route: "quick"})
+	const note = "runs in a pipeline"
+	h.pipeline("PROJ-1", PipelineOptions{})
+	if _, spec := h.started(); !strings.Contains(spec.Task, note) {
+		t.Fatalf("Dev brief without the pipeline note:\n%s", spec.Task)
+	}
+	a.agentOf().report(model.Success, "code ready")
+	if !strings.Contains(h.last("t1"), note) {
+		t.Fatalf("Open PR message without the pipeline note:\n%s", h.last("t1"))
+	}
+	b.move("Dev")
+	b.start()
+	if _, spec := h.started(); strings.Contains(spec.Task, note) {
+		t.Fatalf("a brief outside a pipeline has the note:\n%s", spec.Task)
+	}
+}
