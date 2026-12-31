@@ -44,6 +44,7 @@ type SubDoc struct {
 	Check     string   `toml:"check"`
 	CheckText string   `toml:"check_text"`
 	Note      string   `toml:"note"`
+	Final     bool     `toml:"final"`
 }
 
 type Edited struct {
@@ -91,7 +92,7 @@ func (a *App) taskDoc(tx *store.Tx, t store.Task) (TaskDoc, error) {
 	}
 	for _, s := range subs {
 		d := SubDoc{Suffix: s.Suffix, Title: s.Title, Route: s.Route, Stage: s.Stage, Skip: s.Skipped, Repo: s.Repo,
-			Check: s.CheckTemplate, CheckText: s.CheckText, Note: s.Note}
+			Check: s.CheckTemplate, CheckText: s.CheckText, Note: s.Note, Final: s.Final}
 		if s.Status != model.SubActive {
 			d.Status = string(s.Status)
 		}
@@ -286,7 +287,26 @@ func (e *docEdit) subs(cur TaskDoc, docs []SubDoc) error {
 			return fmt.Errorf("sub %s: %w", d.Suffix, err)
 		}
 	}
+	// After the dependencies: the same edit may drop the after that would forbid it.
+	for _, d := range docs {
+		if err := e.final(d); err != nil {
+			return fmt.Errorf("sub %s: %w", d.Suffix, err)
+		}
+	}
 	return e.order(cur.Sub, docs)
+}
+
+func (e *docEdit) final(d SubDoc) error {
+	s, err := e.tx.SubBySuffix(e.t.ID, d.Suffix)
+	if err != nil || s.Final == d.Final {
+		return err
+	}
+	if d.Final {
+		e.changed("%s: the final subtask", s.Suffix)
+	} else {
+		e.changed("%s: no longer the final subtask", s.Suffix)
+	}
+	return e.a.setFinal(e.tx, e.t, s, d.Final)
 }
 
 func (e *docEdit) addSub(d SubDoc) error {
@@ -294,7 +314,7 @@ func (e *docEdit) addSub(d SubDoc) error {
 	if err != nil {
 		return err
 	}
-	s, _, err := e.a.addSubTx(e.tx, e.t, SubSpec{Suffix: d.Suffix, Title: d.Title, Route: d.Route, Repo: repo, Skip: slices.Clone(d.Skip), Note: d.Note})
+	s, _, err := e.a.addSubTx(e.tx, e.t, SubSpec{Suffix: d.Suffix, Title: d.Title, Route: d.Route, Repo: repo, Skip: slices.Clone(d.Skip), Note: d.Note, Final: d.Final})
 	if err != nil {
 		return err
 	}
@@ -578,6 +598,9 @@ func renderDoc(key string, doc TaskDoc) string {
 			fmt.Fprintf(&b, "check_text = %s\n", tomlStr(s.CheckText))
 		}
 		fmt.Fprintf(&b, "note = %s\n", tomlStr(s.Note))
+		if s.Final {
+			b.WriteString("final = true\n")
+		}
 	}
 	return b.String()
 }

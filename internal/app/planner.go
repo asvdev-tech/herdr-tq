@@ -21,11 +21,15 @@ type PlannerStarted struct {
 }
 
 // plannerSkill is the task session skill, installed with tq (tq setup).
-const plannerSkill = "tq/plan"
+const (
+	plannerSkill  = "tq/plan"
+	pipelineSkill = "tq/pipeline"
+)
 
 // StartPlanner opens a session on the whole task: the profile agent with plannerSkill in the task folder,
-// outside worktrees; it sees the services via sessionDirs.
-func (a *App) StartPlanner(ctx context.Context, taskRef string) (PlannerStarted, error) {
+// outside worktrees; it sees the services via sessionDirs. With pipeline the session prepares a pipeline run,
+// and an open one is told so.
+func (a *App) StartPlanner(ctx context.Context, taskRef string, pipeline bool) (PlannerStarted, error) {
 	if a.Runtime == nil || a.Runtime.Exec == nil {
 		return PlannerStarted{}, errNoRuntime
 	}
@@ -41,7 +45,14 @@ func (a *App) StartPlanner(ctx context.Context, taskRef string) (PlannerStarted,
 	}); err != nil {
 		return PlannerStarted{}, err
 	}
+	pipelineAsk := i18n.T("Check task %s before a pipeline run by the skill %s: what would stop its agents, ask me about it, and start the pipeline after my \"ok\".",
+		t.Key(), a.skillRef(t.Profile, pipelineSkill))
 	if term := a.sessionTab(ctx, t); term != "" {
+		if pipeline {
+			if err := a.Runtime.Exec.Send(ctx, term, pipelineAsk); err != nil {
+				return PlannerStarted{}, err
+			}
+		}
 		return PlannerStarted{Task: t.Key(), Terminal: term, Reused: true}, nil
 	}
 	var b strings.Builder
@@ -56,7 +67,11 @@ func (a *App) StartPlanner(ctx context.Context, taskRef string) (PlannerStarted,
 			fmt.Fprintf(&b, "- %s: %s (%s)\n", s.Suffix, s.Title, s.Stage)
 		}
 	}
-	b.WriteString("\n" + i18n.T("Propose a plan, wait for my \"ok\" and create subtasks with `tq sub add`. Do not move stages or start agents.") + "\n")
+	if pipeline {
+		b.WriteString("\n" + pipelineAsk + "\n")
+	} else {
+		b.WriteString("\n" + i18n.T("Propose a plan, wait for my \"ok\" and create subtasks with `tq sub add`. Do not move stages or start agents.") + "\n")
+	}
 
 	dir, err := a.taskDir(ctx, t.ID)
 	if err != nil {

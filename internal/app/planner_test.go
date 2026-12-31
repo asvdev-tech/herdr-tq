@@ -20,11 +20,11 @@ func TestTaskSessionReusedAndStopped(t *testing.T) {
 	fx.dead = map[string]bool{}
 	must(a.NewTask(ctx, "X", "PROJ-20", ""))(t)
 
-	first := must(a.StartPlanner(ctx, "PROJ-20"))(t)
+	first := must(a.StartPlanner(ctx, "PROJ-20", false))(t)
 	if fx.started[0].Folder != filepath.Join(a.cfg.TasksDir, "PROJ-20") {
 		t.Fatalf("the session runs in the task folder: %+v", fx.started[0])
 	}
-	again := must(a.StartPlanner(ctx, "PROJ-20"))(t)
+	again := must(a.StartPlanner(ctx, "PROJ-20", false))(t)
 	if !again.Reused || again.Terminal != first.Terminal || len(fx.started) != 1 {
 		t.Fatalf("an open session is reused: %+v %+v", first, again)
 	}
@@ -59,12 +59,12 @@ func TestTaskSessionReusedAndStopped(t *testing.T) {
 	}
 
 	fx.dead[first.Terminal] = true
-	next := must(a.StartPlanner(ctx, "PROJ-20"))(t)
+	next := must(a.StartPlanner(ctx, "PROJ-20", false))(t)
 	if next.Reused {
 		t.Fatalf("a closed session is not reused: %+v", next)
 	}
 	fx.spaceOf[next.Terminal] = "foreign"
-	if again := must(a.StartPlanner(ctx, "PROJ-20"))(t); again.Reused {
+	if again := must(a.StartPlanner(ctx, "PROJ-20", false))(t); again.Reused {
 		t.Fatalf("a foreign tab took the terminal address, so it is no longer the task session: %+v", again)
 	}
 }

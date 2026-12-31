@@ -514,7 +514,7 @@ func (a *App) ApplyRelease(ctx context.Context, taskID int64, f ReleaseFact) err
 		return err
 	}
 	if move != nil {
-		a.autostart(ctx, *move)
+		a.autostartAll(ctx, []moved{*move})
 	}
 	if woken.empty() {
 		return nil

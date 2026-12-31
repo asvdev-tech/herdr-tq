@@ -82,6 +82,7 @@ Read the whole config first.
   addons to the agent next to the skill; where they disagree, the addon wins. A different skill for a
   stage — `[profiles.*.skills]`. Rules of one repository — its `CLAUDE.md`.
 - **Timing**: `stale_after` — silence after which a task is "forgotten"; `[watch] every`, `prs_every`.
+- **Pipeline**: `[pipeline] max_agents` — how many agents `tq pipeline` lets run on the whole board at once.
 
 ## Adding an adapter package
 

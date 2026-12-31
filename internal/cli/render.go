@@ -95,6 +95,20 @@ func (r *runner) show(v app.TaskView) {
 	if v.PauseReason != "" {
 		fmt.Fprintln(r.out, i18n.T("pause: %s", v.PauseReason))
 	}
+	if p := v.Pipeline; p != nil {
+		until := p.Until
+		if until == "" {
+			until = i18n.T("the end of their routes")
+		}
+		limit := ""
+		if p.MaxAgents > 0 {
+			limit = i18n.T(", at most %d of the task", p.MaxAgents)
+		}
+		if p.CloseDone {
+			limit += i18n.T(", closes subtasks at Done")
+		}
+		fmt.Fprintln(r.out, i18n.T("pipeline: until %s, agents running: %d%s", until, p.Running, limit))
+	}
 	if len(v.Subtasks) > 0 {
 		fmt.Fprintln(r.out, "\n"+i18n.T("subtasks:"))
 		for _, s := range v.Subtasks {
@@ -103,6 +117,9 @@ func (r *runner) show(v app.TaskView) {
 				state = i18n.T("cancelled")
 			}
 			var deps []string
+			if s.Final {
+				deps = append(deps, i18n.T("final"))
+			}
 			for _, d := range s.Deps {
 				mark := i18n.T("waiting")
 				if d.Satisfied {
@@ -136,5 +153,17 @@ func (r *runner) show(v app.TaskView) {
 		} else if v.Labels.Closable {
 			fmt.Fprintln(r.out, "\n"+i18n.T("can be closed: tq close %s", v.Key))
 		}
+	}
+}
+
+func (r *runner) pipelineCheck(c app.PipelineCheck) {
+	for _, e := range c.Errors {
+		fmt.Fprintln(r.out, i18n.T("error: %s", e))
+	}
+	for _, w := range c.Warnings {
+		fmt.Fprintln(r.out, i18n.T("will wait: %s", w))
+	}
+	if len(c.Errors) == 0 && len(c.Warnings) == 0 {
+		fmt.Fprintln(r.out, i18n.T("nothing stops the pipeline"))
 	}
 }

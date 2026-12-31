@@ -162,6 +162,8 @@ func (a *App) Report(ctx context.Context, runID int64, cwd string, outcome model
 		return out, err
 	}
 	defer a.closeOneOff(ctx, route, finished)
+	// The finished run frees a place under the limits even when the subtask stays.
+	defer a.AdvancePipelines(ctx)
 	if out.To == "" {
 		return out, nil
 	}

@@ -51,6 +51,7 @@ type Sub struct {
 
 // Dep is a dependency on another subtask of the same task.
 type Dep struct {
+	Auto     bool // the final subtask's, not set by after
 	On       string
 	Until    string
 	OnRoute  Route

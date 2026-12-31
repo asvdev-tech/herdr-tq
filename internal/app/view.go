@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -19,9 +20,11 @@ type DepView struct {
 	On        string `json:"on"`
 	Until     string `json:"until"`
 	Satisfied bool   `json:"satisfied"`
+	Auto      bool   `json:"auto,omitempty"` // the final subtask waits for it without after
 }
 
 type SubView struct {
+	Final  bool   `json:"final,omitempty"` // waits for all the others and sums the task up
 	Suffix string `json:"suffix"`
 	Order  int    `json:"order"` // position in the execution order: 1, 2, 3…
 	Title  string `json:"title"`
@@ -76,6 +79,7 @@ type CheckView struct {
 }
 
 type TaskView struct {
+	Pipeline       *PipelineView    `json:"pipeline,omitempty"`         // nil — the pipeline is off
 	AgentsLeftOpen bool             `json:"agents_left_open,omitempty"` // a closed subtask still has an agent open
 	SessionTab     string           `json:"session_tab,omitempty"`      // open tab of the task session
 	StatusTitle    string           `json:"status_title"`
@@ -158,6 +162,17 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 	if v.Requests == nil {
 		v.Requests = []store.Request{}
 	}
+	switch pl, err := tx.PipelineOf(t.ID); {
+	case err == nil && pl.On():
+		v.Pipeline = &PipelineView{Until: pl.Until, MaxAgents: pl.MaxAgents, CloseDone: pl.CloseDone}
+		for _, r := range latest {
+			if r.Status == model.RunRunning {
+				v.Pipeline.Running++
+			}
+		}
+	case err != nil && !errors.Is(err, store.ErrNotFound):
+		return TaskView{}, err
+	}
 	if t.Dir != "" && dirExists(t.Dir) {
 		v.Dir = t.Dir
 	}
@@ -185,12 +200,12 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 				mine = append(mine, d)
 			}
 		}
-		deps, err := a.depsFrom(tx, mine, siblings)
+		deps, err := a.depsFrom(tx, s, mine, siblings)
 		if err != nil {
 			return TaskView{}, err
 		}
 		sv := SubView{
-			Suffix: s.Suffix, Order: i + 1, Title: s.Title, Space: s.Space, Worktrees: treePaths(trees(s, extra[s.ID])), Route: s.Route, Stage: s.Stage, Phase: s.Phase, Status: s.Status,
+			Final: s.Final, Suffix: s.Suffix, Order: i + 1, Title: s.Title, Space: s.Space, Worktrees: treePaths(trees(s, extra[s.ID])), Route: s.Route, Stage: s.Stage, Phase: s.Phase, Status: s.Status,
 			StageEnteredAt: s.StageEnteredAt, Skipped: s.Skipped, Repo: s.Repo, Branch: s.Branch,
 			Deps: []DepView{}, PRs: []store.PR{}, Asks: []model.RequestKind{}, CheckText: s.CheckText, CheckTemplate: s.CheckTemplate, Note: s.Note,
 		}
@@ -214,7 +229,7 @@ func (a *App) taskView(tx *store.Tx, t store.Task) (TaskView, error) {
 		}
 		sv.WithCode = a.cfg.Routes[s.Route].NeedsRepo()
 		for _, d := range deps {
-			sv.Deps = append(sv.Deps, DepView{On: d.On, Until: d.Until, Satisfied: d.Satisfied()})
+			sv.Deps = append(sv.Deps, DepView{On: d.On, Until: d.Until, Satisfied: d.Satisfied(), Auto: d.Auto})
 			if !d.Satisfied() && s.Status == model.SubActive && a.cfg.Routes[s.Route].Index(s.Stage) == 0 {
 				sv.StartBlocked = true
 			}
@@ -243,11 +258,11 @@ func (a *App) depsOf(tx *store.Tx, s store.Subtask, siblings map[int64]store.Sub
 	if err != nil {
 		return nil, err
 	}
-	return a.depsFrom(tx, rows, siblings)
+	return a.depsFrom(tx, s, rows, siblings)
 }
 
-// depsFrom resolves dependencies with the state of the subtasks they point to, taken from siblings.
-func (a *App) depsFrom(tx *store.Tx, rows []store.DepRow, siblings map[int64]store.Subtask) ([]model.Dep, error) {
+// depsFrom resolves s's dependencies with the state of the subtasks they point to, taken from siblings.
+func (a *App) depsFrom(tx *store.Tx, s store.Subtask, rows []store.DepRow, siblings map[int64]store.Subtask) ([]model.Dep, error) {
 	var err error
 	deps := make([]model.Dep, 0, len(rows))
 	for _, r := range rows {
@@ -258,6 +273,9 @@ func (a *App) depsFrom(tx *store.Tx, rows []store.DepRow, siblings map[int64]sto
 			}
 		}
 		deps = append(deps, model.Dep{On: on.Suffix, Until: r.Until, OnRoute: a.cfg.Routes[on.Route], OnStage: on.Stage, OnStatus: on.Status})
+	}
+	if s.Final {
+		return a.finalDeps(tx, s, siblings, deps)
 	}
 	return deps, nil
 }

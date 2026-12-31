@@ -39,6 +39,15 @@ CREATE TABLE events (
   payload TEXT NOT NULL
 );
 
+CREATE TABLE pipelines (
+  task_id     INTEGER PRIMARY KEY REFERENCES tasks,
+  until       TEXT NOT NULL DEFAULT '',
+  max_agents  INTEGER NOT NULL DEFAULT 0,
+  close_done  INTEGER NOT NULL DEFAULT 0,
+  started_at  TEXT NOT NULL,
+  finished_at TEXT
+);
+
 CREATE TABLE prs (
   id           INTEGER PRIMARY KEY,
   task_id      INTEGER NOT NULL REFERENCES tasks,
@@ -111,7 +120,7 @@ CREATE TABLE subtasks (
   check_text       TEXT NOT NULL DEFAULT '',
   check_template   TEXT NOT NULL DEFAULT '',
   deployed_at      TEXT,
-  rank             REAL NOT NULL,
+  rank             REAL NOT NULL, final INTEGER NOT NULL DEFAULT 0,
   UNIQUE (task_id, suffix)
 );
 

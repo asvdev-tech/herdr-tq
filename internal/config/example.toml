@@ -29,6 +29,10 @@ agent_language = "English"
 # Task folders (<tasks_dir>/<key>): the task session starts there, agents put artifacts there.
 # tasks_dir = "~/.herdr/tq"
 
+# tq pipeline starts subtask agents as dependencies allow, but no more than this many running on the board.
+[pipeline]
+max_agents = 3
+
 # Agents by name: profiles and stages refer to them. A whole command works too: agent = ["claude"].
 [agents]
 claude = ["claude"]
@@ -98,6 +102,14 @@ research = [
   {stage = "Research", handler = "agent", skill = "tq/research"},
   {stage = "Accept",   handler = "human", title = "Ready for me"},
   {stage = "Done",     handler = "terminal"},
+]
+
+# Sums a task up once its other subtasks are done: tq sub add <task> summary "Sum up" --route summary --final.
+summary = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Summary", handler = "agent", skill = "tq/summary", workdir = "task"},
+  {stage = "Accept",  handler = "human", title = "Ready for me"},
+  {stage = "Done",    handler = "terminal"},
 ]
 
 # What to check after a release. by = "agent" — an agent checks; by = "me" — no agent, I check myself.

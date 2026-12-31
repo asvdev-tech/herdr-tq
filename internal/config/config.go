@@ -85,6 +85,11 @@ type Watch struct {
 	PassTimeout Duration `toml:"pass_timeout"`
 }
 
+// Pipeline: tq pipeline starts no more agents while MaxAgents of them run on the whole board.
+type Pipeline struct {
+	MaxAgents int `toml:"max_agents"`
+}
+
 // Adapter is a fact source for the watcher: a builtin name or an external command (skills/tq/references/adapters.md).
 type Adapter struct {
 	Builtin string
@@ -144,7 +149,8 @@ const (
 var adapterKinds = []string{AdapterPRs, AdapterReleases, AdapterImages, AdapterNotices, AdapterTracker, AdapterCILog, AdapterSignals}
 
 type Config struct {
-	Watch Watch `toml:"watch"`
+	Watch    Watch    `toml:"watch"`
+	Pipeline Pipeline `toml:"pipeline"`
 	// CheckUpdates: the watcher asks GitHub once a day for a new tq release; unset means yes.
 	CheckUpdates *bool              `toml:"check_updates"`
 	Adapters     map[string]Adapter `toml:"adapters"`
@@ -204,6 +210,7 @@ func Load(path string) (Config, error) {
 	cfg := Config{
 		Watch: Watch{Every: Duration{time.Minute}, PRsEvery: Duration{5 * time.Minute},
 			ReleaseTimeout: Duration{4 * time.Hour}, PassTimeout: Duration{10 * time.Minute}},
+		Pipeline:     Pipeline{MaxAgents: 3},
 		StaleAfter:   Duration{5 * 24 * time.Hour},
 		WorktreesDir: "~/.herdr/worktrees",
 		TasksDir:     "~/.herdr/tq",
@@ -260,6 +267,9 @@ func (c Config) Validate() error {
 	}
 	if err := c.validateAgents(); err != nil {
 		return err
+	}
+	if c.Pipeline.MaxAgents < 1 {
+		return i18n.Errorf("pipeline.max_agents %d: at least 1", c.Pipeline.MaxAgents)
 	}
 	for name, e := range c.Editors {
 		if len(e.Dir) == 0 || len(e.File) == 0 {

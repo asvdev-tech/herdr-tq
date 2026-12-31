@@ -38,34 +38,58 @@ func (a *App) autostart(ctx context.Context, m moved) (RunStarted, bool) {
 	if a.Runtime == nil || a.Runtime.Exec == nil {
 		return RunStarted{}, false
 	}
-	var st model.Stage
-	if err := a.store.Read(ctx, func(tx *store.Tx) error {
-		_, s, err := a.taskSub(tx, m.task, m.suffix)
-		if err == nil {
-			st, _ = a.cfg.Routes[s.Route].Stage(m.stage)
+	var c claim
+	skip := false
+	err := a.store.Write(ctx, func(tx *store.Tx) error {
+		t, s, err := a.taskSub(tx, m.task, m.suffix)
+		if err != nil {
+			return err
 		}
+		if st, _ := a.cfg.Routes[s.Route].Stage(m.stage); st.Handler != model.HandlerAgent || st.StartAfter != "" {
+			skip = true
+			return nil
+		}
+		room, err := a.pipelineRoom(tx, t)
+		if err != nil || !room {
+			skip = true
+			return err
+		}
+		c, err = a.claimRun(tx, t, s)
 		return err
-	}); err != nil || st.Handler != model.HandlerAgent || st.StartAfter != "" {
+	})
+	if skip {
 		return RunStarted{}, false
 	}
-	started, err := a.StartAgent(ctx, m.task, m.suffix)
+	started := RunStarted{}
+	if err == nil {
+		started, err = a.launch(ctx, c, startContinue, "")
+	}
 	if err != nil {
-		a.store.Write(ctx, func(tx *store.Tx) error {
-			t, s, e := a.taskSub(tx, m.task, m.suffix)
-			if e != nil {
-				return e
-			}
-			_, e = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, i18n.T("Could not start the agent of stage %s: %v. To start it: tq run %s/%s", m.stage, err, m.task, m.suffix), "autostart:"+m.stage)
-			return e
-		})
+		a.startFailed(ctx, m.task, m.suffix, m.stage, err)
 		return RunStarted{}, false
 	}
 	return started, true
 }
 
+// startFailed: an agent tq started by itself did not start, so I am asked to start it.
+func (a *App) startFailed(ctx context.Context, task, suffix, stage string, cause error) {
+	a.store.Write(ctx, func(tx *store.Tx) error {
+		t, s, err := a.taskSub(tx, task, suffix)
+		if err != nil {
+			return err
+		}
+		_, err = tx.OpenRequestOnce(t.ID, &s.ID, model.ReqStalled, i18n.T("Could not start the agent of stage %s: %v. To start it: tq run %s/%s", stage, cause, task, suffix), "autostart:"+stage)
+		return err
+	})
+}
+
+// autostartAll also advances pipelines: the moves may have done what other subtasks wait for.
 func (a *App) autostartAll(ctx context.Context, ms []moved) {
 	for _, m := range ms {
 		a.autostart(ctx, m)
+	}
+	if len(ms) > 0 {
+		a.AdvancePipelines(ctx)
 	}
 }
 
@@ -158,44 +182,59 @@ func (a *App) AttachAgent(ctx context.Context, taskRef, suffix string) (RunStart
 
 // decision is what I told the agent to do, added to its brief or to the message in its live session.
 func (a *App) startAgent(ctx context.Context, taskRef, suffix string, mode startMode, decision string) (RunStarted, error) {
-	var out RunStarted
 	if a.Runtime == nil || a.Runtime.Exec == nil {
-		return out, errNoRuntime
+		return RunStarted{}, errNoRuntime
 	}
-	var t store.Task
-	var s store.Subtask
-	var st model.Stage
-	var run store.Run
-	err := a.store.Write(ctx, func(tx *store.Tx) error {
-		var err error
-		if t, s, err = a.taskSub(tx, taskRef, suffix); err != nil {
+	var c claim
+	if err := a.store.Write(ctx, func(tx *store.Tx) error {
+		t, s, err := a.taskSub(tx, taskRef, suffix)
+		if err != nil {
 			return err
 		}
-		st, _ = a.cfg.Routes[s.Route].Stage(s.Stage)
-		switch {
-		case s.Status != model.SubActive:
-			return usage("subtask %s/%s is not active", t.Key(), s.Suffix)
-		case st.Handler != model.HandlerAgent:
-			return usage("stage %s is not handled by an agent", s.Stage)
-		case len(a.cfg.AgentFor(t.Profile, st)) == 0:
-			return usage("profile %s has no agent command (agent)", t.Profile)
-		case st.InWorktree() && s.Repo == "" && s.Worktree == "":
-			return usage("subtask %s/%s has no repository: tq sub update %s/%s --repo <path to clone>", t.Key(), s.Suffix, t.Key(), s.Suffix)
-		}
-		if _, err := tx.ActiveRun(s.ID); err == nil {
-			return usage("the agent of subtask %s/%s is already running", t.Key(), s.Suffix)
-		}
-		mode := model.RunTab
-		if st.Background {
-			mode = model.RunBackground
-		}
-		run, err = tx.InsertRun(store.Run{SubID: s.ID, Stage: s.Stage, Mode: mode, Agent: strings.Join(a.cfg.AgentFor(t.Profile, st), " ")})
+		c, err = a.claimRun(tx, t, s)
 		return err
-	})
-	if err != nil {
-		return out, err
+	}); err != nil {
+		return RunStarted{}, err
 	}
+	return a.launch(ctx, c, mode, decision)
+}
 
+// claim is a run inserted before its tab opens: the pipeline claims runs in its own transaction, so a
+// concurrent pass already counts them.
+type claim struct {
+	t   store.Task
+	s   store.Subtask
+	st  model.Stage
+	run store.Run
+}
+
+func (a *App) claimRun(tx *store.Tx, t store.Task, s store.Subtask) (claim, error) {
+	st, _ := a.cfg.Routes[s.Route].Stage(s.Stage)
+	switch {
+	case s.Status != model.SubActive:
+		return claim{}, usage("subtask %s/%s is not active", t.Key(), s.Suffix)
+	case st.Handler != model.HandlerAgent:
+		return claim{}, usage("stage %s is not handled by an agent", s.Stage)
+	case len(a.cfg.AgentFor(t.Profile, st)) == 0:
+		return claim{}, usage("profile %s has no agent command (agent)", t.Profile)
+	case st.InWorktree() && s.Repo == "" && s.Worktree == "":
+		return claim{}, usage("subtask %s/%s has no repository: tq sub update %s/%s --repo <path to clone>", t.Key(), s.Suffix, t.Key(), s.Suffix)
+	}
+	if _, err := tx.ActiveRun(s.ID); err == nil {
+		return claim{}, usage("the agent of subtask %s/%s is already running", t.Key(), s.Suffix)
+	}
+	mode := model.RunTab
+	if st.Background {
+		mode = model.RunBackground
+	}
+	run, err := tx.InsertRun(store.Run{SubID: s.ID, Stage: s.Stage, Mode: mode, Agent: strings.Join(a.cfg.AgentFor(t.Profile, st), " ")})
+	return claim{t, s, st, run}, err
+}
+
+func (a *App) launch(ctx context.Context, c claim, mode startMode, decision string) (RunStarted, error) {
+	var out RunStarted
+	var err error
+	t, s, st, run := c.t, c.s, c.st, c.run
 	fail := func(err error) (RunStarted, error) { return out, a.failStart(ctx, t, s, run.ID, err) }
 
 	branch := branchName(t, s)
@@ -313,10 +352,20 @@ func (a *App) brief(ctx context.Context, t store.Task, s store.Subtask, st model
 	var b strings.Builder
 	var v TaskView
 	var runs []store.Run
+	var others string
 	if err := a.store.Read(ctx, func(tx *store.Tx) error {
 		var err error
 		if v, err = a.taskView(tx, t); err != nil {
 			return err
+		}
+		if s.Final {
+			subs, err := tx.Subs(t.ID)
+			if err != nil {
+				return err
+			}
+			if others, err = a.subResults(tx, v, subs, s.ID); err != nil {
+				return err
+			}
 		}
 		runs, err = tx.SubRuns(s.ID)
 		return err
@@ -374,6 +423,10 @@ func (a *App) brief(ctx context.Context, t store.Task, s store.Subtask, st model
 			head = true
 		}
 		fmt.Fprintf(&b, "- %s: %s\n", r.Stage, r.Summary)
+	}
+	if s.Final {
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n\n%s", i18n.T("The other subtasks"),
+			i18n.T("This is the final subtask: it starts once the others are done. Check that together they do what the task asked, sum up the results and say what is left."), others)
 	}
 	if st.Requires == model.RequiresCheck || st.Observes() {
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", i18n.T("What to check after the release"), s.CheckText)

@@ -32,17 +32,18 @@ type Subtask struct {
 	CheckTemplate  string
 	DeployedAt     *time.Time
 	Rank           float64
+	Final          bool // waits for all the others and sums the task up
 }
 
 const subCols = `id, task_id, suffix, title, route, stage, phase, status, stage_entered_at, skipped, repo, branch, worktree,
-	check_text, check_template, deployed_at, rank, space, note`
+	check_text, check_template, deployed_at, rank, space, note, final`
 
 func scanSub(row interface{ Scan(...any) error }) (Subtask, error) {
 	var s Subtask
 	var entered, skipped string
 	var deployed sql.NullString
 	err := row.Scan(&s.ID, &s.TaskID, &s.Suffix, &s.Title, &s.Route, &s.Stage, &s.Phase, &s.Status, &entered, &skipped,
-		&s.Repo, &s.Branch, &s.Worktree, &s.CheckText, &s.CheckTemplate, &deployed, &s.Rank, &s.Space, &s.Note)
+		&s.Repo, &s.Branch, &s.Worktree, &s.CheckText, &s.CheckTemplate, &deployed, &s.Rank, &s.Space, &s.Note, &s.Final)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	}
@@ -65,9 +66,9 @@ func (t *Tx) InsertSub(s Subtask) (Subtask, error) {
 	if err := t.queryRow(`SELECT COALESCE(MAX(rank), 0) + 1 FROM subtasks WHERE task_id = ?`, s.TaskID).Scan(&s.Rank); err != nil {
 		return s, err
 	}
-	res, err := t.exec(`INSERT INTO subtasks (task_id, suffix, title, route, stage, phase, status, stage_entered_at, skipped, repo, rank, check_text, check_template, note)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.TaskID, s.Suffix, s.Title, s.Route, s.Stage, s.Phase, s.Status, fmtTime(t.now), string(skipped), s.Repo, s.Rank, s.CheckText, s.CheckTemplate, s.Note)
+	res, err := t.exec(`INSERT INTO subtasks (task_id, suffix, title, route, stage, phase, status, stage_entered_at, skipped, repo, rank, check_text, check_template, note, final)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.TaskID, s.Suffix, s.Title, s.Route, s.Stage, s.Phase, s.Status, fmtTime(t.now), string(skipped), s.Repo, s.Rank, s.CheckText, s.CheckTemplate, s.Note, s.Final)
 	if err != nil {
 		return s, err
 	}
@@ -443,6 +444,11 @@ func (t *Tx) SetSubNote(id int64, note string) error {
 
 func (t *Tx) SetSubRank(id int64, rank float64) error {
 	_, err := t.exec(`UPDATE subtasks SET rank = ? WHERE id = ?`, rank, id)
+	return err
+}
+
+func (t *Tx) SetSubFinal(id int64, final bool) error {
+	_, err := t.exec(`UPDATE subtasks SET final = ? WHERE id = ?`, final, id)
 	return err
 }
 

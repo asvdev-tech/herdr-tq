@@ -17,4 +17,4 @@ Write to the registry only through `tq` (`tq --help`). Read with `tq show <task>
   ticket, profile, checklist, subtasks and their routes in one transaction. For the task title alone, `tq rename` is simpler.
 - The session starts in the task folder (`tq dir show <task>`): notes, exports, drafts go there, not into
   repositories or the home directory. Subtask agents see the same folder.
-- Do not move stages or start agents unless asked.
+- Do not move stages or start agents unless asked. To run the whole task by itself — `references/pipeline.md`.

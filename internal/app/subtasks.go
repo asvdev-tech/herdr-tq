@@ -17,6 +17,7 @@ type SubSpec struct {
 	Skip   []string
 	After  []string
 	Note   string // what was decided: goes into the briefs of the subtask's agents
+	Final  bool
 }
 
 type SubCreated struct {
@@ -106,6 +107,10 @@ func (a *App) addSubTx(tx *store.Tx, t store.Task, spec SubSpec) (store.Subtask,
 	if err != nil {
 		return sub, false, err
 	}
+	if err := a.setFinal(tx, t, sub, spec.Final); err != nil {
+		return sub, false, err
+	}
+	sub.Final = spec.Final
 	for _, d := range deps {
 		if err := a.addDep(tx, t, sub, d.on, d.until); err != nil {
 			return sub, false, err
@@ -142,6 +147,9 @@ func (a *App) addDep(tx *store.Tx, t store.Task, sub store.Subtask, on, until st
 	other, err := tx.SubBySuffix(t.ID, on)
 	if err != nil {
 		return err
+	}
+	if other.Final {
+		return usage("%s is the final subtask: it waits for all the others, nothing can wait for it", on)
 	}
 	route := a.cfg.Routes[other.Route]
 	if until == "" {
@@ -237,6 +245,9 @@ func (a *App) MoveSub(ctx context.Context, taskRef, suffix, target, reason strin
 	})
 	if err == nil && out.TaskStarted {
 		out.Task, err = a.syncTicket(ctx, out.Task, ticketStart)
+	}
+	if err == nil {
+		a.AdvancePipelines(ctx)
 	}
 	return out, err
 }
@@ -356,17 +367,21 @@ func (a *App) CancelSub(ctx context.Context, taskRef, suffix, reason string) (Ta
 		out, err = a.taskView(tx, t)
 		return err
 	})
+	if err == nil {
+		a.AdvancePipelines(ctx) // what waited for the cancelled subtask may go now
+	}
 	return out, err
 }
 
 // SubPatch is what to change in a subtask; nil and empty fields are left alone.
 type SubPatch struct {
 	Title, Note, Repo *string
-	Trust             bool // trust Repo so the agent is not asked whether to trust the folder
+	Trust             bool // trust Repo, or without it the subtask's repository, so the agent is not asked
 	Order             *int
 	After             []string
 	DropAfter         []string // dependencies to remove; applied before After
 	Check             *CheckSpec
+	Final             *bool
 }
 
 // UpdateSub changes a subtask in one transaction: all of the patch or nothing.
@@ -417,6 +432,16 @@ func (a *App) UpdateSub(ctx context.Context, taskRef, suffix string, p SubPatch)
 			if err := event("sub.repo", map[string]any{"repo": repo}); err != nil {
 				return err
 			}
+		} else if p.Trust {
+			if s.Repo == "" {
+				return usage("subtask %s/%s has no repository to trust: tq sub update %s/%s --repo <path to clone> --trust", t.Key(), s.Suffix, t.Key(), s.Suffix)
+			}
+			if err := tx.TrustRepo(s.Repo); err != nil {
+				return err
+			}
+			if err := event("sub.trusted", map[string]any{"repo": s.Repo}); err != nil {
+				return err
+			}
 		}
 		for _, on := range p.DropAfter {
 			if err := a.dropDep(tx, t, s, on); err != nil {
@@ -425,6 +450,11 @@ func (a *App) UpdateSub(ctx context.Context, taskRef, suffix string, p SubPatch)
 		}
 		for _, d := range deps {
 			if err := a.addDep(tx, t, s, d.on, d.until); err != nil {
+				return err
+			}
+		}
+		if p.Final != nil {
+			if err := a.setFinal(tx, t, s, *p.Final); err != nil {
 				return err
 			}
 		}

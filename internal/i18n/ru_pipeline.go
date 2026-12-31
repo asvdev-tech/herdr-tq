@@ -1,0 +1,51 @@
+package i18n
+
+func init() {
+	register("ru", map[string]string{
+		"pipeline.max_agents %d: at least 1": "pipeline.max_agents %d: нужен хотя бы 1",
+
+		"%s: no repository — tq sub update %s/%s --repo <path to clone>":                                "%s: нет репозитория — tq sub update %s/%s --repo <путь к клону>",
+		"%s: what to check after the release is not set — tq sub update %s/%s --check-template <name>":  "%s: не задано, что проверить после релиза — tq sub update %s/%s --check-template <имя>",
+		"%s: profile %s has no agent command for stage %s":                                              "%s: у профиля %s нет команды агента для стадии %s",
+		"%s: Claude does not trust %s yet and would stop at its question — tq sub update %s/%s --trust": "%s: Claude ещё не доверяет %s и остановится на этом вопросе — tq sub update %s/%s --trust",
+		"subtask %s/%s has no repository to trust: tq sub update %s/%s --repo <path to clone> --trust":  "у подзадачи %s/%s нет репозитория, которому доверять: tq sub update %s/%s --repo <путь к клону> --trust",
+		"%s/%s is done, but its agent is left open: %v":                                                 "%s/%s завершена, но её агент остался открыт: %v",
+		", closes subtasks at Done": ", закрывает подзадачи в Done",
+		"--close — once a subtask is Done, close its agent tabs and remove its worktrees, unless something is unsaved there": "--close — когда подзадача в Done, закрыть вкладки её агентов и удалить ворктри, если там ничего не потеряется",
+		"%s: stage %s waits for me":                                     "%s: стадия «%s» ждёт меня",
+		"no subtask route has stage %s":                                 "ни в одном маршруте подзадач нет стадии %s",
+		"no active subtasks left to run":                                "не осталось активных подзадач, которые можно запустить",
+		"the agent limit must be 1 or more":                             "лимит агентов — от 1",
+		"the pipeline would stop on the way:\n- %s":                     "пайплайн остановится по дороге:\n- %s",
+		"pipeline: dependencies are done":                               "пайплайн: зависимости выполнены",
+		"pipeline: %w":                                                  "пайплайн: %w",
+		"%s: pipeline: %w":                                              "%s: пайплайн: %w",
+		"the end of their routes":                                       "конца своих маршрутов",
+		"The pipeline of task %s is finished: every subtask got to %s.": "Пайплайн задачи %s завершён: все подзадачи дошли до %s.",
+		"Sum up: check that together the subtasks do what the task asked, and tell me what is left. Details: `tq show %s`.": "Подведи итоги: проверь, что вместе подзадачи делают то, что требовала задача, и скажи, что осталось. Подробности: `tq show %s`.",
+
+		"start the subtasks as their dependencies allow, at most [pipeline] max_agents agents on the board":                       "запускать подзадачи, как позволяют зависимости, — не больше [pipeline] max_agents агентов на доске",
+		"--until Stage — finished when every subtask got there (by default the end of its route); --max N — the task's own limit": "--until Стадия — пайплайн завершён, когда все подзадачи дошли до неё (по умолчанию — до конца маршрута); --max N — свой лимит задачи",
+		"--check — only show what would stop it; --stop — start no more agents, the running ones go on":                           "--check — только показать, что его остановит; --stop — больше не запускать агентов, запущенные доработают",
+		"until Stage":                "until Стадия",
+		"max N":                      "max N",
+		"will wait: %s":              "будет ждать: %s",
+		"error: %s":                  "ошибка: %s",
+		"nothing stops the pipeline": "пайплайну ничего не мешает",
+		", at most %d of the task":   ", не больше %d в задаче",
+		"pipeline: until %s, agents running: %d%s": "пайплайн: до %s, агентов работает: %d%s",
+
+		"%s: the final subtask":                   "%s: итоговая подзадача",
+		"%s: no longer the final subtask":         "%s: больше не итоговая подзадача",
+		"task %s already has a final subtask: %s": "у задачи %s уже есть итоговая подзадача: %s",
+		"another subtask waits for %s, so it cannot be the final one: tq sub update --drop-after %s":                      "другая подзадача ждёт %s, поэтому она не может быть итоговой: tq sub update --drop-after %s",
+		"%s is the final subtask: it waits for all the others, nothing can wait for it":                                   "%s — итоговая подзадача: она ждёт все остальные, её ждать нельзя",
+		"--final — the subtask that sums the task up: starts once the others got to the pipeline's stage (route summary)": "--final — подзадача, которая подводит итоги: стартует, когда остальные дошли до стадии пайплайна (маршрут summary)",
+		"--final[=false]      the subtask that sums the task up: waits for all the others":                                "--final[=false]      подзадача, которая подводит итоги: ждёт все остальные",
+		"The other subtasks": "Остальные подзадачи",
+		"This is the final subtask: it starts once the others are done. Check that together they do what the task asked, sum up the results and say what is left.": "Это итоговая подзадача: она стартует, когда остальные готовы. Проверь, что вместе они делают то, что требовала задача, подведи итоги и скажи, что осталось.",
+		"final": "итоговая",
+		"Check task %s before a pipeline run by the skill %s: what would stop its agents, ask me about it, and start the pipeline after my \"ok\".": "Проверь задачу %s перед запуском пайплайна по скиллу %s: что остановит её агентов, спроси меня об этом и запусти пайплайн после моего «ок».",
+		"--pipeline — the session checks the task before a pipeline run, asks me and starts it after my ok":                                         "--pipeline — сессия проверяет задачу перед запуском пайплайна, спрашивает меня и запускает его после моего «ок»",
+	})
+}

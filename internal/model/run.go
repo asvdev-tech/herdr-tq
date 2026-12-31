@@ -94,6 +94,8 @@ const (
 	ReqReleaseFail  RequestKind = "release_failed"
 	ReqNoRepo       RequestKind = "no_repo" // a subtask on a code route has no repository
 	ReqSignalFailed RequestKind = "signal_failed"
+	ReqPipelineDone RequestKind = "pipeline_done" // every subtask got to the pipeline's stage, no session to tell
+	ReqNotClosed    RequestKind = "not_closed"    // a Done subtask the pipeline could not close
 	// An adapter notice (adapter kind notices) carries its tone in the kind, as tone follows the kind.
 	ReqNoticeBroken RequestKind = "notice_broken"
 	ReqNoticeAnswer RequestKind = "notice_answer"
@@ -113,7 +115,7 @@ var tones = map[RequestKind]Tone{
 	ReqFailure: ToneBroken, ReqDegradation: ToneBroken, ReqCIFailed: ToneBroken, ReqStalled: ToneBroken,
 	ReqDepViolated: ToneBroken, ReqNoImage: ToneBroken, ReqReleaseLate: ToneBroken, ReqTicket: ToneBroken,
 	ReqConflict: ToneBroken, ReqReleaseFail: ToneBroken, ReqNoticeBroken: ToneBroken, ReqNoRepo: ToneBroken, ReqSignalFailed: ToneBroken,
-	ReqResult: ToneOK, ReqMergeReady: ToneOK, ReqCheckMe: ToneOK, ReqNoticeOK: ToneOK,
+	ReqResult: ToneOK, ReqMergeReady: ToneOK, ReqPipelineDone: ToneOK, ReqCheckMe: ToneOK, ReqNoticeOK: ToneOK,
 }
 
 // Tone of the kind; a kind without one needs an answer.

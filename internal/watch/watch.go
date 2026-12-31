@@ -128,6 +128,9 @@ func (w *Watcher) Once(ctx context.Context) (Status, error) {
 	for _, err := range w.App.WatchAgents(ctx) {
 		st.Errors = append(st.Errors, err.Error())
 	}
+	for _, err := range w.App.AdvancePipelines(ctx) {
+		st.Errors = append(st.Errors, err.Error())
+	}
 	st.FinishedAt = w.Now()
 	return st, w.save(st)
 }

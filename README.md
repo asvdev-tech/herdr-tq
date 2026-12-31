@@ -81,6 +81,13 @@ flowchart LR
   or any event of your own (`until = "signal"`: an approval, a signature) from an adapter or `tq signal`.
 - Everything you have to do shows up as **needs me**: a question from an agent, a result to accept, a
   failed check.
+- A **pipeline** runs the whole task: `tq pipeline PROJ-1` starts the subtasks whose dependencies
+  (`--after`) are done, each next one as soon as it may, with at most `[pipeline] max_agents` agents on the
+  board (`--max` sets the task's own limit). When every subtask got to `--until` (by default the end of its
+  route), the task session is told to sum up, or you are. A subtask added with `--final` (route `summary`)
+  does the summing up instead: it waits for all the others and gets their results. With `--close` a subtask that is Done gets its
+  tabs closed and worktrees removed, unless something is unsaved there. `--check` shows first what would
+  stop it.
 
 ![A subtask](docs/images/card.png)
 
@@ -125,6 +132,7 @@ adapters. The annotated example: `tq init --example`.
 tq new "Title" --ticket PROJ-1      # or: tq import PROJ-1
 tq sub add PROJ-1 api "API for X" --repo ~/src/svc
 tq run PROJ-1/api                   # start the agent of the current stage
+tq pipeline PROJ-1 --until Review   # start subtasks as their dependencies allow
 tq list                             # what is in progress and what is left
 tq edit PROJ-1                      # the whole task as TOML, applied in one transaction
 tq watch                            # one watcher pass now

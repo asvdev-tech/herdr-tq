@@ -129,6 +129,14 @@ direct = [
   {stage = "Release", handler = "watch", until = "release_started"},
   {stage = "Done",    handler = "terminal"},
 ]
+# Sums a task up once its other subtasks are done: tq sub add <task> summary "Sum up" --route summary --final.
+summary = [
+  {stage = "Todo",    handler = "human"},
+  {stage = "Summary", handler = "agent", skill = "tq/summary", workdir = "task"},
+  {stage = "Accept",  handler = "human", title = "Ready for me"},
+  {stage = "Done",    handler = "terminal"},
+]
+
 # Work without code: the agent drafts in the task folder.
 notes = [
   {stage = "Todo",   handler = "human"},

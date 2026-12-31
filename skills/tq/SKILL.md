@@ -2,12 +2,12 @@
 name: tq
 description: >-
   Everything about tq, the task board for Herdr app: install and configure it (routes, agents, adapters to
-  GitLab/GitHub/your deploys, writing an adapter), plan a task into subtasks and bring tasks from the tracker, and
-  work on a stage when tq launches you as an agent (dev, review, test, PR, push, CI, review comments,
-  research, post-release observation). Triggers: "set up tq", "tq setup", "connect tq to our deploys",
-  "write a tq adapter", "put KEY on the board", "break down the task", "what am I working on", a brief
-  from tq that mentions "tq report"; in Russian: «настрой tq», «заведи KEY на доску», «разложи задачу»,
-  «что у меня в работе».
+  GitLab/GitHub/your deploys, writing an adapter), plan a task into subtasks and bring tasks from the tracker,
+  prepare and start a pipeline over a task, and work on a stage when tq launches you as an agent (dev, review,
+  test, PR, push, CI, review comments, research, post-release observation, summing up). Triggers: "set up tq",
+  "tq setup", "connect tq to our deploys", "write a tq adapter", "put KEY on the board", "break down the task",
+  "run the pipeline", "what am I working on", a brief from tq that mentions "tq report"; in Russian:
+  «настрой tq», «заведи KEY на доску», «разложи задачу», «запусти пайплайн», «что у меня в работе».
 ---
 
 # tq
@@ -19,7 +19,8 @@ person, agents or the watcher. Read the section for what you are doing:
 |---|---|
 | installing or configuring tq | `references/setup.md`; adapters — `references/adapters.md` |
 | planning a task with the person, bringing tasks from the tracker | `references/plan.md` |
-| an agent on a stage — the brief from tq names the section | `references/<section>.md`: `dev`, `review`, `test`, `open-pr`, `push`, `ci`, `pr`, `research`, `observe` |
+| checking a task before a pipeline run and starting it | `references/pipeline.md` |
+| an agent on a stage — the brief from tq names the section | `references/<section>.md`: `dev`, `review`, `test`, `open-pr`, `push`, `ci`, `pr`, `research`, `observe`, `summary` |
 
 If the brief also names addon skills, load them too; where they disagree with this skill, the addon wins.
 

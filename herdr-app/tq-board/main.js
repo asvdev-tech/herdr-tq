@@ -85,6 +85,19 @@ const RU = {
   "release failed": "релиз упал",
   "no repository": "нет репозитория",
   "event went wrong": "событие сорвалось",
+  "pipeline finished": "пайплайн завершён",
+  "pipeline · {0} running": "пайплайн · работает {0}",
+  "final": "итоговая",
+  "Pipeline": "Пайплайн",
+  "until {0}": "до {0}",
+  "the end of the routes": "конца маршрутов",
+  "agents running: {0}": "агентов работает: {0}",
+  "at most {0} in the task": "не больше {0} в задаче",
+  "closes subtasks at Done": "закрывает подзадачи в Done",
+  "Stop pipeline": "Остановить пайплайн",
+  "The task agent checks what would stop the subtask agents, asks you and starts them after your ok": "Агент задачи проверит, что остановит агентов подзадач, спросит вас и запустит их после вашего «ок»",
+  "Prepare pipeline": "Подготовить пайплайн",
+  "not closed at Done": "не закрыта после Done",
   "Event": "Событие",
   "Event {0} happened": "Событие {0} произошло",
   "{0}: event {1}": "{0}: событие {1}",
@@ -250,6 +263,8 @@ const kindTitles = {
   release_failed: () => tr("release failed"),
   no_repo: () => tr("no repository"),
   signal_failed: () => tr("event went wrong"),
+  pipeline_done: () => tr("pipeline finished"),
+  not_closed: () => tr("not closed at Done"),
 };
 const kindTitle = (kind) => (kind.startsWith("notice_") ? tr("adapter notice") : kindTitles[kind]?.() ?? kind);
 // Signal names and paths have no spaces: let them wrap at _ . / - instead of in the middle of a word.
@@ -452,8 +467,9 @@ export default class Board extends View {
       }
       if (r.code !== 0) notify({ title: "tq", body: r.body?.error?.message || r.stderr, level: "error" });
       if (r.code === 0 && r.body?.kept?.length) notify({ title: "tq", body: tr("Left untouched: {0}", r.body.kept.join("; ")), level: "error" });
-      // Moved into an agent stage: ask whether to start the agent now.
-      if (r.code === 0 && args[0] === "move" && (r.body?.effects ?? []).includes("start_agent")) {
+      // Moved into an agent stage: ask whether to start the agent now, unless the task's pipeline starts it.
+      const piped = this.board?.tasks?.find((x) => x.key === args[1]?.split("/")[0])?.pipeline;
+      if (r.code === 0 && args[0] === "move" && !piped && (r.body?.effects ?? []).includes("start_agent")) {
         this.startAsk = { ref: args[1], stage: r.body.to };
       }
       await this.refresh(cx);
@@ -860,6 +876,7 @@ export default class Board extends View {
       if (l[id]) out.push(this.pill(this.board?.label_titles?.[id] ?? id, id === "needs_me" ? toneColor(t, task.tone) : color));
     }
     if (task.agents_left_open) out.push(this.pill(tr("not cleaned up after agent"), t.stale));
+    if (task.pipeline) out.push(this.pill(tr("pipeline · {0} running", task.pipeline.running), t.accent));
     if (l.paused && task.paused_until) {
       const d = new Date(task.paused_until);
       out.push(this.pill(tr("paused until {0}", `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`), t.idle));
@@ -1027,7 +1044,8 @@ export default class Board extends View {
       .on_click((_e, cx) => this.clickCard(cx, { key: task.key, suffix: s.suffix }))
       .child(h_flex().gap(6).items_center()
         .child(div().text_size(11).text_color(t.dim).font_semibold().child(String(s.order)))
-        .child(this.chip(t, this.mark(t, s.suffix))))
+        .child(this.chip(t, this.mark(t, s.suffix)))
+        .when(Boolean(s.final), (el) => el.child(this.pill(tr("final"), t.muted))))
       .child(div().text_size(12).child(this.mark(t, s.title)))
       .child(h_flex().gap(6).items_start()
         .child(div().pt(4).child(this.dot(t[st.tone] ?? t.muted)))
@@ -1111,8 +1129,8 @@ export default class Board extends View {
 
 
 
-  async startPlanner(task) {
-    const r = await this.tq(["session", task.key, "--json"]);
+  async startPlanner(task, pipeline) {
+    const r = await this.tq(["session", task.key, ...(pipeline ? ["--pipeline"] : []), "--json"]);
     if (r.code !== 0) notify({ title: "tq", body: r.body?.error?.message || r.stderr || tr("could not start the agent"), level: "error" });
     else if (r.body?.terminal) goToTab(r.body.terminal);
   }
@@ -1175,7 +1193,7 @@ export default class Board extends View {
       .when(Boolean(task.ticket_status), (el) => el.child(this.pill(tr("Ticket: {0}", task.ticket_status), t.muted)))
       .when(Boolean(task.ticket_url), (el) => el.child(this.button(t, "ticket", tr("{0} ↗", task.ticket), "", () => openUrl(task.ticket_url))))
       .children(this.labelPills(t, task)));
-    this.actions(t, panel, [this.taskAgentGroup(t, task)]);
+    this.actions(t, panel, [this.taskAgentGroup(t, task), this.pipelineGroup(t, task)]);
 
     if (task.requests.length) {
       panel.child(this.section(t, tr("Waiting for me")));
@@ -1363,6 +1381,20 @@ export default class Board extends View {
     return { title: tr("Agent"), note, buttons: [
       task.status !== "done" && this.agentButton(t, task.session_tab, () => this.startPlanner(task)),
       (task.session_tab || task.agents_left_open) && this.button(t, "task-agent-stop", tr("Close agent"), "danger", (cx) => this.act(cx, ["stop", task.key], tr("Agents of {0} closed", task.key)))] };
+  }
+
+  // The task session prepares the run: it finds what would stop the agents and asks me before starting.
+  pipelineGroup(t, task) {
+    const p = task.pipeline;
+    if (p) {
+      const note = [tr("until {0}", p.until ? stageName(p.until) : tr("the end of the routes")), tr("agents running: {0}", p.running),
+        p.max_agents ? tr("at most {0} in the task", p.max_agents) : "", p.close_done ? tr("closes subtasks at Done") : ""].filter(Boolean).join(" · ");
+      return { title: tr("Pipeline"), note, buttons: [this.button(t, "pipeline-stop", tr("Stop pipeline"), "danger",
+        (cx) => this.act(cx, ["pipeline", task.key, "--stop"], ""))] };
+    }
+    if (task.status === "done" || !task.subtasks.some((s) => s.status === "active")) return null;
+    return { title: tr("Pipeline"), note: tr("The task agent checks what would stop the subtask agents, asks you and starts them after your ok"),
+      buttons: [this.button(t, "pipeline-start", tr("Prepare pipeline"), "", () => this.startPlanner(task, true))] };
   }
 
   subAgentGroup(t, ref, s, live, ready) {

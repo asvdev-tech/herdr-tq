@@ -285,34 +285,40 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 	}
 	c := newCmd(name)
 	var (
-		ticket  = c.fs.String("ticket", "", "")
-		profile = c.fs.String("profile", "", "")
-		reason  = c.fs.String("reason", "", "")
-		until   = c.fs.String("until", "", "")
-		route   = c.fs.String("route", "", "")
-		note    = c.fs.String("note", "", "")
-		repo    = c.fs.String("repo", "", "")
-		all     = c.fs.Bool("all", false, "")
-		limit   = c.fs.Int("n", 30, "")
-		answer  = c.fs.String("answer", "", "")
-		runID   = c.fs.Int64("run", 0, "")
-		trust   = c.fs.Bool("trust", false, "")
-		attach  = c.fs.Bool("attach", false, "")
-		fresh   = c.fs.Bool("new", false, "")
-		title   = c.fs.String("title", "", "")
-		order   = c.fs.Int("order", 0, "")
-		tpl     = c.fs.String("check-template", "", "")
-		text    = c.fs.String("check-text", "", "")
-		file    = c.fs.String("file", "", "")
-		toPrint = c.fs.Bool("print", false, "")
-		export  = c.fs.Bool("export", false, "")
-		commit  = c.fs.String("commit", "", "")
-		failed  = c.fs.Bool("fail", false, "")
-		sigText = c.fs.String("text", "", "")
-		sigURL  = c.fs.String("url", "", "")
-		skip    multi
-		after   multi
-		drop    multi
+		ticket      = c.fs.String("ticket", "", "")
+		profile     = c.fs.String("profile", "", "")
+		reason      = c.fs.String("reason", "", "")
+		until       = c.fs.String("until", "", "")
+		route       = c.fs.String("route", "", "")
+		note        = c.fs.String("note", "", "")
+		repo        = c.fs.String("repo", "", "")
+		all         = c.fs.Bool("all", false, "")
+		limit       = c.fs.Int("n", 30, "")
+		answer      = c.fs.String("answer", "", "")
+		runID       = c.fs.Int64("run", 0, "")
+		trust       = c.fs.Bool("trust", false, "")
+		attach      = c.fs.Bool("attach", false, "")
+		fresh       = c.fs.Bool("new", false, "")
+		title       = c.fs.String("title", "", "")
+		order       = c.fs.Int("order", 0, "")
+		tpl         = c.fs.String("check-template", "", "")
+		text        = c.fs.String("check-text", "", "")
+		file        = c.fs.String("file", "", "")
+		toPrint     = c.fs.Bool("print", false, "")
+		export      = c.fs.Bool("export", false, "")
+		commit      = c.fs.String("commit", "", "")
+		failed      = c.fs.Bool("fail", false, "")
+		sigText     = c.fs.String("text", "", "")
+		sigURL      = c.fs.String("url", "", "")
+		maxRun      = c.fs.Int("max", 0, "")
+		dryRun      = c.fs.Bool("check", false, "")
+		halt        = c.fs.Bool("stop", false, "")
+		closeDone   = c.fs.Bool("close", false, "")
+		final       = c.fs.Bool("final", false, "")
+		forPipeline = c.fs.Bool("pipeline", false, "")
+		skip        multi
+		after       multi
+		drop        multi
 	)
 	c.fs.Var(&skip, "skip", "")
 	c.fs.Var(&after, "after", "")
@@ -393,6 +399,33 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		return r.task(r.app.Show(ctx, pos[0]))
 	case "start":
 		return r.task(r.app.StartTask(ctx, pos[0]))
+	case "pipeline":
+		opts := app.PipelineOptions{Until: *until, Max: *maxRun, Close: *closeDone}
+		switch {
+		case *halt:
+			return r.task(r.app.StopPipeline(ctx, pos[0]))
+		case *dryRun:
+			check, err := r.app.CheckPipeline(ctx, pos[0], opts)
+			if err != nil {
+				return err
+			}
+			if r.json {
+				r.print(check)
+			} else {
+				r.pipelineCheck(check)
+			}
+			return nil
+		}
+		v, check, err := r.app.StartPipeline(ctx, pos[0], opts)
+		if err != nil {
+			return err
+		}
+		if !r.json {
+			for _, w := range check.Warnings {
+				fmt.Fprintln(r.out, i18n.T("will wait: %s", w))
+			}
+		}
+		return r.task(v, nil)
 	case "pause":
 		t, err := parseUntil(*until, r.now())
 		if err != nil {
@@ -461,7 +494,7 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 	case "watch":
 		return r.watchCmd(ctx, pos)
 	case "session":
-		res, err := r.app.StartPlanner(ctx, pos[0])
+		res, err := r.app.StartPlanner(ctx, pos[0], *forPipeline)
 		if err != nil {
 			return err
 		}
@@ -565,7 +598,7 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		set := map[string]bool{}
 		c.fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 		if len(set) == 0 || (len(set) == 1 && set["json"]) {
-			return usageErr("what to change: --title, --note, --repo, --order, --after, --drop-after, --check-template or --check-text")
+			return usageErr("what to change: --title, --note, --repo, --trust, --order, --after, --drop-after, --final, --check-template or --check-text")
 		}
 		var patch app.SubPatch
 		if set["title"] {
@@ -575,7 +608,11 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 			patch.Note = note
 		}
 		if set["repo"] {
-			patch.Repo, patch.Trust = repo, *trust
+			patch.Repo = repo
+		}
+		patch.Trust = *trust
+		if set["final"] {
+			patch.Final = final
 		}
 		if set["order"] {
 			patch.Order = order
@@ -594,7 +631,7 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		return r.task(v, nil)
 	case "sub add":
 		res, err := r.app.AddSub(ctx, pos[0], app.SubSpec{
-			Suffix: pos[1], Title: strings.Join(pos[2:], " "), Route: *route, Repo: *repo, Skip: skip, After: after, Note: *note,
+			Suffix: pos[1], Title: strings.Join(pos[2:], " "), Route: *route, Repo: *repo, Skip: skip, After: after, Note: *note, Final: *final,
 		})
 		if err != nil {
 			return err
