@@ -35,6 +35,7 @@ const RU = {
   "Nothing found": "Ничего не найдено",
   "Answer to the agent": "Ответ агенту",
   "tq board: exit code {0}": "tq board: код {0}",
+  "tq list: exit code {0}": "tq list: код {0}",
   "Left untouched: {0}": "Не тронуто: {0}",
   "could not export the task": "не удалось выгрузить задачу",
   "The file is open in the editor: {0}. Save it and apply; an error will point to the field, and the file will stay.": "Файл открыт в редакторе: {0}. Сохраните его и примените; ошибка покажет поле, файл останется.",
@@ -123,6 +124,9 @@ const RU = {
   "Unpause": "Снять паузу",
   "Pause 3 days": "Пауза 3 дня",
   "Reopen": "Переоткрыть",
+  "Archive": "Архив",
+  "Closed tasks with no movement for {0} days": "Закрытые задачи без движения {0} дн.",
+  "The archive is empty": "В архиве пусто",
   "Edit": "Изменить",
   "route {0}": "маршрут {0}",
   "What was decided": "Что решили",
@@ -324,6 +328,8 @@ export default class Board extends View {
     this.searching = false; // the search field has the keyboard
     this.sel = p.selected ? { key: p.selected, suffix: p.suffix } : null;
     this.board = null;
+    this.archive = null; // archived tasks, loaded while the archive is open
+    this.archiveOpen = false;
     this.error = null;
     this.press = this.drag = this.target = this.modal = this.pendingStage = null;
     this.busy = new Set(); // buttons whose tq command is still running
@@ -421,12 +427,26 @@ export default class Board extends View {
         this.watching?.cancel();
         this.watch(cx);
       }
+      if (this.archiveOpen) await this.loadArchive();
       stageTitles = {};
       for (const route of Object.values(r.body.routes ?? {})) for (const st of route) if (st.title) stageTitles[st.name] ??= st.title;
       this.error = null;
     } catch (e) {
       this.error = String(e.message ?? e);
     }
+    cx.notify();
+  }
+
+  async loadArchive() {
+    const r = await this.tq(["list", "--archived", "--json"]);
+    if (r.code !== 0 || !Array.isArray(r.body)) throw new Error(r.body?.error?.message || r.stderr || tr("tq list: exit code {0}", r.code));
+    this.archive = r.body;
+  }
+
+  openArchive(cx, open) {
+    this.archiveOpen = open;
+    this.sel = null;
+    if (open) this.reload(cx);
     cx.notify();
   }
 
@@ -493,6 +513,7 @@ export default class Board extends View {
   showView(cx, view) {
     if (this.modal) return;
     this.view = view;
+    this.archiveOpen = false;
     this.saveUi(cx);
     cx.notify();
   }
@@ -503,7 +524,7 @@ export default class Board extends View {
     this.handle.focus();
   }
 
-  // Esc closes in order: warning dialog, move confirmation, search being typed, panel, the search, then the board.
+  // Esc closes in order: warning dialog, move confirmation, search being typed, panel, the search, the archive, then the board.
   // Bound in the board's key context, like ⌘1, so that it wins over the overlay dialog closing on Esc.
   escape(cx) {
     if (this.startAsk) this.startAsk = null;
@@ -515,13 +536,15 @@ export default class Board extends View {
     else if (this.pendingStage) this.pendingStage = null;
     else if (this.sel) this.sel = null;
     else if (this.query) this.clearSearch();
+    else if (this.archiveOpen) this.archiveOpen = false;
     else closeBoard();
     cx.stop_propagation();
     cx.notify();
   }
 
   task(key) {
-    return this.board?.tasks.find((x) => x.key === key) ?? null;
+    const inArchive = this.archiveOpen ? this.archive : null;
+    return this.board?.tasks.find((x) => x.key === key) ?? inArchive?.find((x) => x.key === key) ?? null;
   }
 
   select(cx, sel) {
@@ -757,7 +780,7 @@ export default class Board extends View {
       const body = h_flex().flex_1().min_h(0).w_full();
       body.child(v_flex().id("board-area").flex_1().min_w(0).h_full()
         .on_click((_e, cx) => { if (this.sel) this.select(cx, null); })
-        .child(this.view === "tasks" ? this.taskBoard(t) : this.laneBoard(t, Boolean(panel))));
+        .child(this.archiveOpen ? this.archiveBoard(t) : this.view === "tasks" ? this.taskBoard(t) : this.laneBoard(t, Boolean(panel))));
       if (panel) body.child(panel);
       root.child(body);
     } else if (!this.error) {
@@ -781,13 +804,13 @@ export default class Board extends View {
       .child(div().text_size(15).font_semibold().child("tq"))
       .child(h_flex().p(2).gap(2).rounded(8).bg(t.surface).border_1().border_color(t.border).children(tabs.map(([id, label]) =>
         div().id(`view-${id}`).px(10).h(24).flex().items_center().rounded(6).cursor_pointer()
-          .bg(this.view === id ? t.selected : t.surface).text_color(this.view === id ? t.foreground : t.muted)
+          .bg(this.view === id && !this.archiveOpen ? t.selected : t.surface).text_color(this.view === id && !this.archiveOpen ? t.foreground : t.muted)
           .hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => { this.view = id; this.saveUi(cx); cx.notify(); })
+          .on_click((_e, cx) => this.showView(cx, id))
           .child(label)
           .child(div().pl(6).text_size(11).text_color(t.dim).child(VIEW_HINTS[id])))))
       .child(div().w(1).h(20).bg(t.border))
-      .child(h_flex().gap(6).children(filters.map(([id, label, color]) => {
+      .when(!this.archiveOpen, (el) => el.child(h_flex().gap(6).children(filters.map(([id, label, color]) => {
         const on = this.filter === id;
         return h_flex().id(`filter-${id}`).px(10).h(24).gap(6).items_center().rounded(12).cursor_pointer()
           .border_1().border_color(on ? color : t.border).bg(on ? tint(color, 0.15) : t.surface)
@@ -796,8 +819,8 @@ export default class Board extends View {
           .child(div().size(7).rounded(4).bg(color))
           .child(div().text_color(on ? t.foreground : t.muted).child(label))
           .child(div().text_color(counts[id] ? t.foreground : t.dim).font_semibold().child(String(counts[id])));
-      })))
-      .when(this.view === "lanes", (el) => el.child(div().w(1).h(20).bg(t.border)).child(
+      }))))
+      .when(this.view === "lanes" && !this.archiveOpen, (el) => el.child(div().w(1).h(20).bg(t.border)).child(
         h_flex().id("full-cols").gap(8).items_center().cursor_pointer()
           .on_click((_e, cx) => { this.fullCols = !this.fullCols; this.saveUi(cx); cx.notify(); })
           .child(h_flex().w(28).h(16).p(2).rounded(8).bg(this.fullCols ? t.accent : t.input)
@@ -805,12 +828,40 @@ export default class Board extends View {
             .child(div().size(12).rounded(6).bg(t.background)))
           .child(div().text_color(this.fullCols ? t.foreground : t.muted).child(tr("Expand")))))
       .child(div().flex_1())
+      .when(this.archiveOpen || this.board?.archived > 0, (el) => el.child(this.archiveButton(t)))
       .child(div().id("search-field").w(220).flex_none()
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.search.focus(); })
         .child(this.input(t, this.search).h(28)))
       .when(this.board?.update && !this.demo, (el) => el.child(this.updateButton(t)))
       .child(this.watchStatus(t))
       .when(this.demo, (el) => el.child(div().px(8).h(20).flex().items_center().rounded(4).bg(tint(t.unknown, 0.2)).text_color(t.unknown).text_size(11).child(tr("DEMO DATA"))));
+  }
+
+  archiveButton(t) {
+    const on = this.archiveOpen;
+    return h_flex().id("archive").px(10).h(24).gap(6).items_center().rounded(6).cursor_pointer()
+      .border_1().border_color(on ? t.accent : t.border).bg(on ? t.selected : t.surface)
+      .hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => this.openArchive(cx, !on))
+      .child(div().text_color(on ? t.foreground : t.muted).child(tr("Archive")))
+      .when(!on, (el) => el.child(div().text_color(t.dim).child(String(this.board.archived))));
+  }
+
+  // In tq's board order; the panel and Reopen work as on the board.
+  archiveBoard(t) {
+    const all = this.archive ?? [];
+    const items = all.map((x) => [x, this.taskHits(x)]).filter(([, h]) => h);
+    const days = Math.round((this.board?.archive_after ?? 0) / 86400);
+    return v_flex().flex_1().min_h(0).p(16).child(v_flex().id("archive-list").w_full().max_w(720).h_full().rounded(10)
+      .bg(t.chrome).border_1().border_color(t.border)
+      .child(h_flex().px(12).h(40).flex_none().gap(8).items_center()
+        .child(div().font_semibold().child(tr("Archive")))
+        .child(div().text_color(t.dim).child(String(items.length)))
+        .child(div().flex_1())
+        .when(days > 0, (el) => el.child(div().text_size(12).text_color(t.muted).child(tr("Closed tasks with no movement for {0} days", days)))))
+      .child(v_flex().id("archive-items").flex_1().min_h(0).px(8).pb(8).gap(8).overflow_y_scrollbar()
+        .when(this.archive && !all.length, (el) => el.child(div().p(8).text_color(t.muted).child(tr("The archive is empty"))))
+        .children(items.map(([task, hits]) => this.taskCard(t, task, hits, false)))));
   }
 
   updateButton(t) {
@@ -921,14 +972,14 @@ export default class Board extends View {
     }));
   }
 
-  taskCard(t, task, subs) {
+  taskCard(t, task, subs, draggable = true) {
     const sel = this.sel?.key === task.key && !this.sel.suffix;
     const dragging = this.drag?.kind === "task" && this.drag.key === task.key;
     const rest = task.labels.remaining;
     const card = v_flex().id(`task-${task.key}`).p(10).gap(6).rounded(8).bg(t.background).border_1()
       .border_color(sel ? t.accent : t.border).cursor_pointer().hover((s) => s.border_color(sel ? t.accent : t.input))
       .when(dragging, (el) => el.opacity(0.3))
-      .on_mouse_down("left", (e) => this.onPress(e, { kind: "task", key: task.key, status: task.status, title: task.title }))
+      .when(draggable, (el) => el.on_mouse_down("left", (e) => this.onPress(e, { kind: "task", key: task.key, status: task.status, title: task.title })))
       .on_click((_e, cx) => this.clickCard(cx, { key: task.key }))
       .child(h_flex().gap(6).items_center()
         .child(div().text_size(11).text_color(t.muted).font_semibold().child(this.mark(t, task.key)))
@@ -1267,7 +1318,9 @@ export default class Board extends View {
           ? this.button(t, "act-unpause", tr("Unpause"), "", (cx) => this.act(cx, ["unpause", task.key], ""))
           : this.button(t, "act-pause", tr("Pause 3 days"), "", (cx) => this.act(cx, ["pause", task.key, "--until", PAUSE_DEFAULT], "")), edit];
       case "done":
-        return [this.button(t, "act-reopen", tr("Reopen"), "", (cx) => this.act(cx, ["reopen", task.key], "")), edit];
+        return [this.button(t, "act-reopen", tr("Reopen"), "", (cx) => this.act(cx, ["reopen", task.key], "", (r) => {
+          if (r.code === 0) this.archiveOpen = false; // the task is back on the board: show it there
+        })), edit];
     }
     return [edit];
   }

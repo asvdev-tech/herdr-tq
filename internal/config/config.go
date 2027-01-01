@@ -155,8 +155,10 @@ type Config struct {
 	CheckUpdates *bool              `toml:"check_updates"`
 	Adapters     map[string]Adapter `toml:"adapters"`
 	// Example is the config example tq setup takes new settings from; empty — the builtin one.
-	Example        string                 `toml:"example"`
-	StaleAfter     Duration               `toml:"stale_after"`
+	Example    string   `toml:"example"`
+	StaleAfter Duration `toml:"stale_after"`
+	// ArchiveAfter: a task closed this long ago leaves the board for the archive; zero — never.
+	ArchiveAfter   Duration               `toml:"archive_after"`
 	DefaultProfile string                 `toml:"default_profile"`
 	DefaultRoute   string                 `toml:"default_route"`
 	DefaultCheck   string                 `toml:"default_check"`
@@ -212,6 +214,7 @@ func Load(path string) (Config, error) {
 			ReleaseTimeout: Duration{4 * time.Hour}, PassTimeout: Duration{10 * time.Minute}},
 		Pipeline:     Pipeline{MaxAgents: 3},
 		StaleAfter:   Duration{5 * 24 * time.Hour},
+		ArchiveAfter: Duration{14 * 24 * time.Hour},
 		WorktreesDir: "~/.herdr/worktrees",
 		TasksDir:     "~/.herdr/tq",
 	}
@@ -267,6 +270,9 @@ func (c Config) Validate() error {
 	}
 	if err := c.validateAgents(); err != nil {
 		return err
+	}
+	if c.ArchiveAfter.Duration < 0 {
+		return i18n.Errorf("archive_after %s: cannot be negative", c.ArchiveAfter.Duration)
 	}
 	if c.Pipeline.MaxAgents < 1 {
 		return i18n.Errorf("pipeline.max_agents %d: at least 1", c.Pipeline.MaxAgents)

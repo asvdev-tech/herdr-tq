@@ -46,7 +46,9 @@ func (a *App) StopAgents(ctx context.Context, taskRef, suffix string) (Stopped, 
 	var remove []store.Worktree
 	if s.Status != model.SubActive {
 		for _, w := range ws {
+			// A folder deleted by hand is as good as removed; otherwise its record makes the pipeline close it again.
 			if !dirExists(w.Path) {
+				remove = append(remove, w)
 				continue
 			}
 			left, err := a.git().Unsaved(ctx, w.Path)

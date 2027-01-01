@@ -180,7 +180,7 @@ func internal(err error) bool {
 func (m *pipelineModel) check() {
 	h := m.h
 	v := h.show("PROJ-1")
-	if _, err := h.a.Board(h.ctx, true); err != nil {
+	if _, err := h.a.Board(h.ctx, ScopeBoard); err != nil {
 		m.fail("board does not build: %v", err)
 	}
 	active := map[string]bool{"": true}

@@ -81,7 +81,7 @@ Read the whole config first.
   `"tq/dev" = ["team-dev-rules"]`; any installed skill works, e.g. `"tq/open-pr" = ["deslop"]`. tq names the
   addons to the agent next to the skill; where they disagree, the addon wins. A different skill for a
   stage — `[profiles.*.skills]`. Rules of one repository — its `CLAUDE.md`.
-- **Timing**: `stale_after` — silence after which a task is "forgotten"; `[watch] every`, `prs_every`.
+- **Timing**: `stale_after` — silence after which a task is "forgotten"; `archive_after` — how long a closed task stays on the board; `[watch] every`, `prs_every`.
 - **Pipeline**: `[pipeline] max_agents` — how many agents `tq pipeline` lets run on the whole board at once.
 
 ## Adding an adapter package

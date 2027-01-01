@@ -35,9 +35,9 @@ var commands = []command{
 
 	{group: groupTasks, name: "new", args: "<title>", flags: []string{"ticket KEY", "profile P"}},
 	{group: groupTasks, name: "import", args: "<KEY>...", min: 1, flags: []string{"profile P"}},
-	{group: groupTasks, name: "list", flags: []string{"all"}},
+	{group: groupTasks, name: "list", flags: []string{"all", "archived"}, help: "tasks in progress; --all with the closed ones on the board, --archived only the archive"},
 	{group: groupTasks, name: "show", args: "<task>", min: 1},
-	{group: groupTasks, name: "board", flags: []string{"all"}, help: "everything for the board as one JSON"},
+	{group: groupTasks, name: "board", flags: []string{"all", "archived"}, help: "everything for the board as one JSON"},
 	{group: groupTasks, name: "start", args: "<task>", min: 1},
 	{group: groupTasks, name: "pipeline", args: "<task>", min: 1, flags: []string{"until Stage", "max N", "close", "check", "stop"},
 		help: "start the subtasks as their dependencies allow, at most [pipeline] max_agents agents on the board",

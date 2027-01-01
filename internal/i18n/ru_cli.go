@@ -55,6 +55,7 @@ func init() {
 
 		"install everything: config, board mod in Herdr app, watcher; --from — your own config example, e.g. your company's":                       "установить всё: конфиг, мод доски в Herdr app, watcher; --from — свой пример конфига, например компании",
 		"only create ~/.config/tq/config.toml from the example":                                                                                    "только создать ~/.config/tq/config.toml из примера",
+		"tasks in progress; --all with the closed ones on the board, --archived only the archive":                                                  "задачи в работе; --all — с закрытыми, что на доске, --archived — только архив",
 		"everything for the board as one JSON":                                                                                                     "всё для доски одним JSON",
 		"fix the task title; for subtasks — tq sub update --title":                                                                                 "исправить заголовок задачи; подзадачи — tq sub update --title",
 		"the whole task as TOML: title, ticket, profile, checklist, subtasks — edited in one transaction":                                          "задача целиком в TOML: заголовок, тикет, профиль, чек-лист, подзадачи — правка одной транзакцией",

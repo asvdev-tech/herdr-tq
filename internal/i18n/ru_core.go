@@ -13,6 +13,7 @@ func init() {
 		"config %s: unknown keys %s — a typo or a setting this tq version does not have": "конфиг %s: незнакомые ключи %s — опечатка или настройка, которой нет в этой версии tq",
 		"no routes in [routes]":                                             "не задано ни одного маршрута в [routes]",
 		"adapters.%s: no such adapter kind — %s":                            "adapters.%s: нет такого вида адаптера — %s",
+		"archive_after %s: cannot be negative":                              "archive_after %s: не может быть отрицательным",
 		"default_route %q: no such route":                                   "default_route %q: такого маршрута нет",
 		"default_profile %q: no such profile":                               "default_profile %q: такого профиля нет",
 		"editors.%s: both commands are needed, dir and file":                "editors.%s: нужны обе команды, dir и file",

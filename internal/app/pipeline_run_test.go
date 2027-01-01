@@ -253,6 +253,25 @@ func TestPipelineClosesDone(t *testing.T) {
 	}
 }
 
+// A worktree folder deleted by hand counts as removed, so the pipeline does not close the subtask on every pass.
+func TestPipelineClosesDoneWithDeletedWorktree(t *testing.T) {
+	h := pipelineHarness(t, 3)
+	a := h.trustedSub("PROJ-1", SubSpec{Suffix: "a", Route: "quick"})
+	h.pipeline("PROJ-1", PipelineOptions{Close: true})
+	must0(os.RemoveAll(a.view().Worktrees[0]))(h)
+	a.move("Done", "merged by hand")
+	if len(a.view().Worktrees) != 0 {
+		t.Fatalf("the deleted worktree stays recorded: %v", a.view().Worktrees)
+	}
+	closed := len(h.fx.closed)
+	for range 3 {
+		must0(errors.Join(h.a.AdvancePipelines(h.ctx)...))(h)
+	}
+	if len(h.fx.closed) != closed || h.a.anyPipeline(h.ctx) {
+		t.Fatalf("closed again: %v, pipeline left: %v", h.fx.closed, h.a.anyPipeline(h.ctx))
+	}
+}
+
 func TestTrustWithoutRepo(t *testing.T) {
 	h := pipelineHarness(t, 3)
 	a := h.sub("PROJ-1", SubSpec{Suffix: "a", Route: "quick"})

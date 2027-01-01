@@ -82,7 +82,7 @@ func (h *harness) show(key string) TaskView {
 // card is the task on the board: live agent tabs show only here, Show does not query them.
 func (h *harness) card(key string) TaskView {
 	h.Helper()
-	for _, v := range must(h.a.Board(h.ctx, false))(h).Tasks {
+	for _, v := range must(h.a.Board(h.ctx, ScopeActive))(h).Tasks {
 		if v.Key == key {
 			return v
 		}

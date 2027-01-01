@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -161,10 +162,50 @@ func TestBoardOrder(t *testing.T) {
 	start("PROJ-45") // needs me: the ticket was not moved
 
 	var got []string
-	for _, v := range must(a.Board(ctx, false))(t).Tasks {
+	for _, v := range must(a.Board(ctx, ScopeActive))(t).Tasks {
 		got = append(got, v.Key)
 	}
 	if want := []string{"PROJ-45", "PROJ-44", "PROJ-41", "PROJ-43", "PROJ-42"}; !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
+	}
+}
+
+// A task closed and quiet for archive_after leaves the board for the archive, newest first; reopening brings it back.
+func TestArchive(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a := newApp(t)
+	a.cfg.ArchiveAfter.Duration = 14 * 24 * time.Hour
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	a.store.Now = func() time.Time { return now }
+	keys := func(scope Scope) (out []string) {
+		b := must(a.Board(ctx, scope))(t)
+		for _, v := range b.Tasks {
+			out = append(out, v.Key)
+		}
+		return append(out, fmt.Sprint(b.Archived))
+	}
+	for _, k := range []string{"PROJ-1", "PROJ-2", "PROJ-3"} {
+		must(a.NewTask(ctx, k, k, "work"))(t)
+	}
+	must(a.CloseTask(ctx, "PROJ-1", "not needed"))(t)
+	now = now.Add(24 * time.Hour)
+	must(a.CloseTask(ctx, "PROJ-2", "not needed"))(t)
+	now = now.Add(14 * 24 * time.Hour)
+	must(a.CloseTask(ctx, "PROJ-3", "not needed"))(t)
+
+	if got, want := keys(ScopeBoard), []string{"PROJ-3", "2"}; !slices.Equal(got, want) {
+		t.Fatalf("board %v, want %v", got, want)
+	}
+	if got, want := keys(ScopeArchived), []string{"PROJ-2", "PROJ-1", "0"}; !slices.Equal(got, want) {
+		t.Fatalf("archive %v, want %v", got, want)
+	}
+	must(a.ReopenTask(ctx, "PROJ-1"))(t)
+	if got, want := keys(ScopeBoard), []string{"PROJ-1", "PROJ-3", "1"}; !slices.Equal(got, want) {
+		t.Fatalf("after reopen %v, want %v", got, want)
+	}
+	a.cfg.ArchiveAfter.Duration = 0
+	if got := keys(ScopeArchived); !slices.Equal(got, []string{"0"}) {
+		t.Fatalf("archive_after = 0s keeps everything on the board: %v", got)
 	}
 }

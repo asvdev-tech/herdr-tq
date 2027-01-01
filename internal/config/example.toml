@@ -3,6 +3,10 @@
 # How long without movement before a task counts as forgotten.
 stale_after = "5d"
 
+# A task closed this long ago leaves the board for the archive: the Archive button on the board, tq list --archived.
+# "0s" — keep closed tasks on the board.
+archive_after = "14d"
+
 default_profile = "personal"
 default_route = "feature"
 # What to check after a release unless the subtask picks another (a key from [checks]).

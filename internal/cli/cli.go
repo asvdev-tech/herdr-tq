@@ -293,6 +293,7 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		note        = c.fs.String("note", "", "")
 		repo        = c.fs.String("repo", "", "")
 		all         = c.fs.Bool("all", false, "")
+		archived    = c.fs.Bool("archived", false, "")
 		limit       = c.fs.Int("n", 30, "")
 		answer      = c.fs.String("answer", "", "")
 		runID       = c.fs.Int64("run", 0, "")
@@ -373,7 +374,14 @@ func (r *runner) dispatch(ctx context.Context, args []string) error {
 		}
 		return nil
 	case "list", "board":
-		b, err := r.app.Board(ctx, *all)
+		scope := app.ScopeActive
+		switch {
+		case *archived:
+			scope = app.ScopeArchived
+		case *all:
+			scope = app.ScopeBoard
+		}
+		b, err := r.app.Board(ctx, scope)
 		if err != nil {
 			return err
 		}

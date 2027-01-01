@@ -23,7 +23,22 @@ func (a *App) Show(ctx context.Context, taskRef string) (TaskView, error) {
 	return out, err
 }
 
-func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
+// Scope picks the tasks of a board or a list.
+type Scope int
+
+const (
+	ScopeActive   Scope = iota // not closed
+	ScopeBoard                 // also the closed ones not archived yet
+	ScopeArchived              // only the archive
+)
+
+// archived: closed and quiet for archive_after; any event on the task, reopening too, brings it back.
+func (a *App) archived(t store.Task) bool {
+	after := a.cfg.ArchiveAfter.Duration
+	return t.Status == model.TaskDone && after > 0 && a.store.Now().Sub(t.LastActivity) >= after
+}
+
+func (a *App) Board(ctx context.Context, scope Scope) (BoardView, error) {
 	out := BoardView{
 		GeneratedAt: a.store.Now(),
 		Language:    i18n.Language(),
@@ -35,6 +50,7 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 		// A pass runs every `every`, PRs every prs_every: silence over several passes means the watcher stopped.
 		WatchStaleAfter: int(max(3*a.cfg.Watch.Every.Duration, 2*a.cfg.Watch.PRsEvery.Duration).Seconds()),
 		Editor:          a.cfg.Editor,
+		ArchiveAfter:    int(a.cfg.ArchiveAfter.Seconds()),
 		Tasks:           []TaskView{},
 	}
 	type waiting struct {
@@ -45,10 +61,17 @@ func (a *App) Board(ctx context.Context, includeDone bool) (BoardView, error) {
 	var idle, withAgents []waiting
 	var sessions []store.Task // board tasks in order, to look up open sessions
 	err := a.store.Read(ctx, func(tx *store.Tx) error {
-		tasks, err := tx.Tasks(includeDone)
+		tasks, err := tx.Tasks(scope != ScopeActive)
 		if err != nil {
 			return err
 		}
+		tasks = slices.DeleteFunc(tasks, func(t store.Task) bool {
+			arch := a.archived(t)
+			if arch && scope == ScopeBoard {
+				out.Archived++
+			}
+			return arch != (scope == ScopeArchived)
+		})
 		for _, t := range tasks {
 			v, err := a.taskView(tx, t)
 			if err != nil {

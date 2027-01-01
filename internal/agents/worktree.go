@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,8 +72,13 @@ func Unsaved(ctx context.Context, path string) (string, error) {
 	return strings.Join(left, ", "), nil
 }
 
-// RemoveWorktree keeps the branch, so the worktree can be recreated from it.
+// RemoveWorktree keeps the branch, so the worktree can be recreated from it. A folder deleted by hand
+// only leaves git's record, which prune drops; a missing clone has nothing to drop.
 func RemoveWorktree(ctx context.Context, repo, path string) error {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		xexec.Git(ctx, repo, "worktree", "prune")
+		return nil
+	}
 	_, err := xexec.Git(ctx, repo, "worktree", "remove", path)
 	return err
 }

@@ -1,6 +1,6 @@
 # A task on the tq board
 
-Write to the registry only through `tq` (`tq --help`). Read with `tq show <task> --json`, `tq list --json`.
+Write to the registry only through `tq` (`tq --help`). Read with `tq show <task> --json`, `tq list --json`; a task closed long ago is in `tq list --archived --json`.
 
 - Bring from the tracker — `tq import KEY`.
 - Break down: gather context (ticket, links, code), discuss the solution with me, propose subtasks — one

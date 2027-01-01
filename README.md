@@ -58,7 +58,7 @@ command palette — *tq: task board* (or ⌘⇧B).
 | Subtasks view | ⌘2 | Super+2 |
 | Search the board: subtasks on Subtasks, tasks and their subtask titles on Tasks | ⌘F | Super+F |
 | Send a reply, a reason or a new title | Enter | Enter |
-| Leave the search field, close the dialog, the edit, the panel; then clear the search and close the board | Esc | Esc |
+| Leave the search field, close the dialog, the edit, the panel; then clear the search, leave the archive and close the board | Esc | Esc |
 
 `tq setup` binds ⌘⇧B only if the key is free in Herdr app's `keys.json`; otherwise it says so, and you
 can bind `mod.open:tq-board` to a key of your own. ⌘1, ⌘2 and ⌘F work while the board has focus and leave
@@ -136,6 +136,8 @@ adapters. The annotated example: `tq init --example`.
 
 - **Your rules for agents** — write a regular skill and list it as an addon:
   `[skill_addons] "tq/dev" = ["team-dev-rules"]`. Don't edit the `tq` skill: `tq setup` overwrites it.
+- **Archive** — a task closed and quiet for `archive_after` (14 days by default, `"0s"` — never) leaves the
+  board; *Archive* in the board header lists those tasks, and *Reopen* brings one back.
 - **Language** — `language = "ru"` for tq's own messages and the board (English by default);
   `agent_language` for what agents write.
 
@@ -147,6 +149,7 @@ tq sub add PROJ-1 api "API for X" --repo ~/src/svc
 tq run PROJ-1/api                   # start the agent of the current stage
 tq pipeline PROJ-1 --until Review   # start subtasks as their dependencies allow
 tq list                             # what is in progress and what is left
+tq list --archived                  # closed tasks that left the board
 tq edit PROJ-1                      # the whole task as TOML, applied in one transaction
 tq watch                            # one watcher pass now
 ```

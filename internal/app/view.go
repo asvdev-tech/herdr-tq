@@ -114,9 +114,11 @@ type BoardView struct {
 	LabelTitles map[string]string       `json:"label_titles"`
 	// WatchStaleAfter: seconds without a watcher pass before it is considered stuck.
 	WatchStaleAfter int        `json:"watch_stale_after"`
-	DataDir         string     `json:"data_dir"`         // tq data directory; the board watches it for changes
-	Editor          string     `json:"editor,omitempty"` // IDE for tq open; empty if not chosen
-	Update          string     `json:"update,omitempty"` // a newer tq release to offer
+	DataDir         string     `json:"data_dir"`                // tq data directory; the board watches it for changes
+	Editor          string     `json:"editor,omitempty"`        // IDE for tq open; empty if not chosen
+	Update          string     `json:"update,omitempty"`        // a newer tq release to offer
+	Archived        int        `json:"archived,omitempty"`      // closed tasks in the archive, not on the board
+	ArchiveAfter    int        `json:"archive_after,omitempty"` // seconds; zero — closed tasks stay on the board
 	Tasks           []TaskView `json:"tasks"`
 }
 
